@@ -1217,13 +1217,28 @@
 
     // Filter Logic
     function applyFilters() {
+      const dateFrom = document.getElementById('filter-date-from').value || '';
+      const dateTo = document.getElementById('filter-date-to').value || '';
       const selectedDoc = (document.getElementById('filter-doctor').value || '').toLowerCase();
       const selectedAgent = (document.getElementById('filter-agent').value || '').toLowerCase();
       const selectedSource = (document.getElementById('filter-source').value || '').toLowerCase();
 
+      const fmtYMD = (d) => {
+        if (!d || isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+
       const filtered = {};
 
       for (const [key, p] of Object.entries(allPatients)) {
+        if (dateFrom || dateTo) {
+          const refDate = p.consultDate || p.earliestDate;
+          const dStr = fmtYMD(refDate);
+          if (dStr) {
+            if (dateFrom && dStr < dateFrom) continue;
+            if (dateTo && dStr > dateTo) continue;
+          }
+        }
         if (selectedDoc && !p.doctors.some(d => d.toLowerCase().includes(selectedDoc))) continue;
         if (selectedAgent && !p.agents.some(a => a.toLowerCase().includes(selectedAgent)) && !p.registrationAgents.some(a => a.toLowerCase().includes(selectedAgent))) continue;
         if (selectedSource && !p.leadSources.some(s => s.toLowerCase().includes(selectedSource))) continue;
@@ -1431,7 +1446,7 @@
     // ═══════════════════════════════════════════════════════════
     // 1. Copy for Conversion Sheet (Formats Only Consultation for Google Sheet)
     function copyForConversionSheet() {
-      const pList = Object.values(filteredPatients).filter(p => p.status === 'Only Consultation' || (p.hasConsultation && !p.hasPackage));
+      const pList = Object.values(filteredPatients).filter(p => p.status === 'Only Consultation' || (p.hasConsultation && !p.hasPackage && !p.hasSingleSession));
 
       if (!pList.length) {
         showToast('⚠️ No Only Consultation patients found in current view');

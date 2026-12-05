@@ -1214,16 +1214,32 @@
 
     // Apply Filter Criteria
     function applyFilters() {
+      const dateFrom = document.getElementById('filter-date-from').value || '';
+      const dateTo = document.getElementById('filter-date-to').value || '';
       const selectedDoc = (document.getElementById('filter-doctor').value || '').toLowerCase();
       const selectedAgent = (document.getElementById('filter-agent').value || '').toLowerCase();
       const selectedSource = (document.getElementById('filter-source').value || '').toLowerCase();
       const searchTxt = (document.getElementById('patient-search-input').value || '').trim().toLowerCase();
 
+      const fmtYMD = (d) => {
+        if (!d || isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+
       const matched = [];
 
       for (const p of Object.values(allPatientsMap)) {
-        // STRICT FILTER: ONLY CONSULTATION (Had consultation and NO package conversion)
-        if (!p.hasConsultation || p.hasPackage) continue;
+        // STRICT FILTER: ONLY CONSULTATION (Had consultation and NO package conversion or single session)
+        if (!p.hasConsultation || p.hasPackage || p.hasSingleSession) continue;
+
+        // Date Filter
+        if (dateFrom || dateTo) {
+          const dStr = fmtYMD(p.consultDate || p.earliestDate);
+          if (dStr) {
+            if (dateFrom && dStr < dateFrom) continue;
+            if (dateTo && dStr > dateTo) continue;
+          }
+        }
 
         // Doctor Filter
         if (selectedDoc && ![...p.doctors].some(d => d.toLowerCase().includes(selectedDoc))) continue;
