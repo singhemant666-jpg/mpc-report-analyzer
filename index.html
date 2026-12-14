@@ -3292,7 +3292,9 @@
           <select class="filter-select" id="filter-month-select" onchange="selectReportMonth(this.value)"
             style="border-color:var(--cyan); font-weight:700; background:var(--surface2); color:var(--text);">
             <option value="today" selected>⚡ Today's Collection</option>
-            <option value="2026-11">November 2026 (Current)</option>
+            <option value="yesterday">⏮️ Yesterday's Collection</option>
+            <option value="2026-12">December 2026 (Current)</option>
+            <option value="2026-11">November 2026</option>
             <option value="2026-10">October 2026</option>
             <option value="2026-09">September 2026</option>
             <option value="2026-08">August 2026</option>
@@ -15377,13 +15379,14 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
 
     function getSelectedMonthRange(monthKey) {
       if (!monthKey || monthKey === 'custom') return null;
-      if (monthKey === 'today') {
+      if (monthKey === 'today' || monthKey === 'yesterday') {
         const now = new Date();
+        if (monthKey === 'yesterday') now.setDate(now.getDate() - 1);
         const y = now.getFullYear();
         const m = String(now.getMonth() + 1).padStart(2, '0');
         const d = String(now.getDate()).padStart(2, '0');
-        const todayStr = `${y}-${m}-${d}`;
-        return { startDate: todayStr, endDate: todayStr };
+        const dateStr = `${y}-${m}-${d}`;
+        return { startDate: dateStr, endDate: dateStr };
       }
       const [yearStr, monthStr] = monthKey.split('-');
       const y = parseInt(yearStr, 10);
@@ -15652,12 +15655,21 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
 
       const monthNameMap = {
         'today': 'Today',
+        'yesterday': 'Yesterday',
+        '2026-12': 'December 2026',
         '2026-11': 'November 2026',
         '2026-10': 'October 2026',
         '2026-09': 'September 2026',
         '2026-08': 'August 2026'
       };
-      const monthLabel = monthNameMap[selectedMonth] || (startDate === endDate ? `Today (${startDate})` : `${startDate} to ${endDate}`);
+      let monthLabel = monthNameMap[selectedMonth];
+      if (!monthLabel && /^\d{4}-\d{2}$/.test(selectedMonth || '')) {
+        const [yy, mm] = selectedMonth.split('-').map(Number);
+        monthLabel = new Date(yy, mm - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      }
+      if (!monthLabel) {
+        monthLabel = startDate === endDate ? startDate : `${startDate} to ${endDate}`;
+      }
 
       document.getElementById('dash-file-name').textContent = `MPC Live API · ${monthLabel}`;
       document.getElementById('dash-row-count').textContent = `${rawRows.length} collection records • ${Object.keys(allPatients).length} patients`;
@@ -15696,9 +15708,24 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
       if (uploadSec) uploadSec.classList.add('hidden');
       if (dashSec) dashSec.classList.remove('hidden');
 
-      // 2.5 Default the month filter to "Today's Collection" on startup
+      // 2.5 Populate month filter dynamically (Today, Yesterday, last 5 months, Custom) & default to Today
       const monthSelect = document.getElementById('filter-month-select');
-      if (monthSelect) monthSelect.value = 'today';
+      if (monthSelect) {
+        const now = new Date();
+        const opts = [
+          `<option value="today" selected>⚡ Today's Collection</option>`,
+          `<option value="yesterday">⏮️ Yesterday's Collection</option>`
+        ];
+        for (let i = 0; i < 5; i++) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric' }) + (i === 0 ? ' (Current)' : '');
+          opts.push(`<option value="${val}">${label}</option>`);
+        }
+        opts.push(`<option value="custom">📅 Custom Date Range</option>`);
+        monthSelect.innerHTML = opts.join('\n');
+        monthSelect.value = 'today';
+      }
       const range = getSelectedMonthRange('today');
       if (range) {
         const dateFromEl = document.getElementById('filter-date-from');
