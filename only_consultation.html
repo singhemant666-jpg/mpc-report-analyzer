@@ -1081,7 +1081,10 @@
         return 'single_session';
       }
 
-      if (lower === 'default top up' || lower === 'default topup' || lower === 'n/a' || lower === 'na' || lower === '') {
+      if (lower === 'default top up' || lower === 'default topup') {
+        return 'package';
+      }
+      if (lower === 'n/a' || lower === 'na' || lower === '') {
         const amt = Math.round(amountPaid || 0);
         const cost = Math.round(totalPackageCost || 0);
         if (amt === 499 || amt === 1500 || cost === 499 || cost === 1500) {
