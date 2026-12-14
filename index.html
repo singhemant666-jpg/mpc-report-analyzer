@@ -5427,9 +5427,8 @@
       for (const p of pList) {
         const consultSvcs = (p.services || []).filter(s => s.type === 'consultation' && !isWomensHealthPackage(s.packageName));
         const initialPkgSvcs = (p.services || []).filter(s => s.type === 'package' && !s.isRenewal && !isWomensHealthPackage(s.packageName));
-        const ssSvcs = (p.services || []).filter(s => s.type === 'single_session' && !isWomensHealthPackage(s.packageName));
         const renPkgSvcs = (p.services || []).filter(s => s.type === 'package' && s.isRenewal && !isWomensHealthPackage(s.packageName));
-        const isConverted = initialPkgSvcs.length > 0 || ssSvcs.length > 0;
+        const isConverted = initialPkgSvcs.length > 0;
 
         if (consultSvcs.length > 0) {
           const docSet = new Set(consultSvcs.map(s => s.doctor).filter(Boolean));
