@@ -1,16 +1,26 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>📋 Patient Data & Category Breakdown | MPC Global</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
     :root {
       --bg: #f8fafc;
       --surface: #ffffff;
@@ -59,6 +69,7 @@
       backdrop-filter: blur(8px);
       box-shadow: var(--shadow-sm);
     }
+
     .nav-container {
       max-width: 1600px;
       margin: 0 auto;
@@ -69,6 +80,7 @@
       gap: 16px;
       flex-wrap: wrap;
     }
+
     .brand-wrap {
       display: flex;
       align-items: center;
@@ -76,11 +88,13 @@
       text-decoration: none;
       color: inherit;
     }
+
     .brand-logo {
       height: 38px;
       width: auto;
       object-fit: contain;
     }
+
     .brand-text h1 {
       font-size: 16px;
       font-weight: 800;
@@ -90,17 +104,20 @@
       align-items: center;
       gap: 8px;
     }
+
     .brand-text p {
       font-size: 11px;
       color: var(--text-muted);
       font-weight: 500;
     }
+
     .nav-links {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
     }
+
     .nav-link {
       display: inline-flex;
       align-items: center;
@@ -115,10 +132,12 @@
       border: 1px solid transparent;
       transition: all 0.15s ease;
     }
+
     .nav-link:hover {
       color: var(--text);
       background: var(--surface3);
     }
+
     .nav-link.active {
       color: var(--primary);
       background: rgba(37, 99, 235, 0.1);
@@ -151,6 +170,7 @@
       flex-direction: column;
       gap: 14px;
     }
+
     .filter-header {
       display: flex;
       align-items: center;
@@ -158,6 +178,7 @@
       gap: 12px;
       flex-wrap: wrap;
     }
+
     .filter-title {
       font-size: 14px;
       font-weight: 700;
@@ -166,12 +187,14 @@
       align-items: center;
       gap: 8px;
     }
+
     .quick-date-pills {
       display: flex;
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
     }
+
     .date-pill {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -183,10 +206,12 @@
       cursor: pointer;
       transition: all 0.15s ease;
     }
+
     .date-pill:hover {
       background: var(--surface2);
       color: var(--text);
     }
+
     .date-pill.active {
       background: var(--primary);
       color: #fff;
@@ -199,11 +224,13 @@
       gap: 12px;
       align-items: flex-end;
     }
+
     .field-group {
       display: flex;
       flex-direction: column;
       gap: 5px;
     }
+
     .field-label {
       font-size: 11px;
       font-weight: 700;
@@ -211,6 +238,7 @@
       letter-spacing: 0.5px;
       color: var(--text-muted);
     }
+
     .input-field {
       width: 100%;
       height: 38px;
@@ -224,15 +252,18 @@
       outline: none;
       transition: border-color 0.15s ease;
     }
+
     .input-field:focus {
       border-color: var(--border-focus);
       background: #fff;
     }
+
     .filter-actions {
       display: flex;
       align-items: center;
       gap: 8px;
     }
+
     .btn {
       display: inline-flex;
       align-items: center;
@@ -249,46 +280,57 @@
       white-space: nowrap;
       text-decoration: none;
     }
+
     .btn-sm {
       height: 34px;
       padding: 0 12px;
       font-size: 12px;
     }
+
     .btn-primary {
       background: var(--primary);
       color: #fff;
     }
+
     .btn-primary:hover {
       background: var(--primary-hover);
     }
+
     .btn-secondary {
       background: var(--surface2);
       border: 1px solid var(--border);
       color: var(--text);
     }
+
     .btn-secondary:hover {
       background: var(--surface3);
     }
+
     .btn-success {
       background: #10b981;
       color: #fff;
     }
+
     .btn-success:hover {
       background: #059669;
     }
+
     .btn-purple {
       background: var(--purple-light);
       border: 1px solid rgba(124, 58, 237, 0.35);
       color: var(--purple);
     }
+
     .btn-purple:hover {
       background: rgba(124, 58, 237, 0.2);
     }
+
     .btn-amber {
       background: var(--amber-light);
       border: 1px solid rgba(217, 119, 6, 0.4);
       color: var(--amber);
     }
+
     .btn-amber:hover {
       background: rgba(217, 119, 6, 0.22);
     }
@@ -299,6 +341,7 @@
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 12px;
     }
+
     .kpi-card {
       padding: 14px 18px;
       background: var(--surface);
@@ -310,10 +353,23 @@
       gap: 4px;
       border-left: 4px solid var(--primary);
     }
-    .kpi-card.cyan { border-left-color: var(--cyan); }
-    .kpi-card.emerald { border-left-color: var(--emerald); }
-    .kpi-card.amber { border-left-color: var(--amber); }
-    .kpi-card.purple { border-left-color: var(--purple); }
+
+    .kpi-card.cyan {
+      border-left-color: var(--cyan);
+    }
+
+    .kpi-card.emerald {
+      border-left-color: var(--emerald);
+    }
+
+    .kpi-card.amber {
+      border-left-color: var(--amber);
+    }
+
+    .kpi-card.purple {
+      border-left-color: var(--purple);
+    }
+
     .kpi-label {
       font-size: 11px;
       font-weight: 700;
@@ -321,12 +377,14 @@
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
+
     .kpi-val {
       font-size: 22px;
       font-weight: 800;
       color: var(--text);
       line-height: 1.1;
     }
+
     .kpi-sub {
       font-size: 11px;
       color: var(--text-muted);
@@ -341,6 +399,7 @@
       gap: 12px;
       margin-top: 6px;
     }
+
     .section-title {
       font-size: 16px;
       font-weight: 800;
@@ -349,17 +408,20 @@
       align-items: center;
       gap: 8px;
     }
+
     .header-tools {
       display: flex;
       gap: 8px;
       align-items: center;
       flex-wrap: wrap;
     }
+
     .search-box {
       position: relative;
       display: flex;
       align-items: center;
     }
+
     .search-box input {
       padding: 6px 30px 6px 12px;
       font-size: 13px;
@@ -371,9 +433,11 @@
       color: var(--text);
       outline: none;
     }
+
     .search-box input:focus {
       border-color: var(--border-focus);
     }
+
     .search-clear {
       position: absolute;
       right: 10px;
@@ -392,6 +456,7 @@
       padding-bottom: 0;
       margin-top: 8px;
     }
+
     .tab-btn {
       padding: 10px 16px;
       font-size: 13px;
@@ -408,14 +473,17 @@
       align-items: center;
       gap: 6px;
     }
+
     .tab-btn:hover {
       color: var(--text);
     }
+
     .tab-btn.active {
       color: var(--primary);
       border-bottom-color: var(--primary);
       font-weight: 700;
     }
+
     .tab-pill {
       display: inline-block;
       padding: 2px 7px;
@@ -425,6 +493,7 @@
       background: var(--surface2);
       color: var(--text-muted);
     }
+
     .tab-btn.active .tab-pill {
       background: rgba(37, 99, 235, 0.15);
       color: var(--primary);
@@ -437,12 +506,14 @@
       max-height: 720px;
       background: #fff;
     }
+
     table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
       text-align: left;
     }
+
     thead {
       background: #f8fafc;
       position: sticky;
@@ -450,6 +521,7 @@
       z-index: 10;
       box-shadow: 0 1px 0 var(--border);
     }
+
     th {
       padding: 11px 13px;
       font-size: 11px;
@@ -462,24 +534,29 @@
       cursor: pointer;
       user-select: none;
     }
+
     th:hover {
       background: #f1f5f9;
       color: var(--text);
     }
+
     td {
       padding: 11px 13px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
       color: var(--text);
     }
+
     tbody tr:hover {
       background-color: #f8fafc;
     }
+
     .pt-name {
       font-weight: 700;
       color: var(--text);
       white-space: nowrap;
     }
+
     .date-badge {
       display: inline-block;
       font-weight: 600;
@@ -491,15 +568,18 @@
       font-family: 'JetBrains Mono', monospace;
       white-space: nowrap;
     }
+
     .doctor-name {
       font-weight: 600;
       color: #334155;
       white-space: nowrap;
     }
+
     .agent-name {
       color: #475569;
       white-space: nowrap;
     }
+
     .source-badge {
       display: inline-block;
       font-size: 11px;
@@ -510,6 +590,7 @@
       color: #475569;
       white-space: nowrap;
     }
+
     .pm-badge {
       display: inline-block;
       font-size: 11px;
@@ -521,12 +602,14 @@
       text-transform: lowercase;
       white-space: nowrap;
     }
+
     .inv-cell {
       font-family: 'JetBrains Mono', monospace;
       font-size: 12px;
       color: var(--text-muted);
       white-space: nowrap;
     }
+
     .amt-cell {
       font-family: 'JetBrains Mono', monospace;
       font-weight: 700;
@@ -555,6 +638,7 @@
       text-align: center;
       color: var(--text-muted);
     }
+
     .empty-state-icon {
       font-size: 40px;
       margin-bottom: 10px;
@@ -581,19 +665,22 @@
       opacity: 0;
       transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     }
+
     .toast.show {
       transform: translateY(0);
       opacity: 1;
     }
   </style>
 </head>
+
 <body>
 
   <!-- Top Navigation -->
   <header class="top-nav">
     <div class="nav-container">
       <a href="patient_data.html" class="brand-wrap">
-        <img src="logo.png" alt="MPC Logo" class="brand-logo" onerror="this.src='MPC New Logo - 1.png'; this.onerror=null;">
+        <img src="logo.png" alt="MPC Logo" class="brand-logo"
+          onerror="this.src='MPC New Logo - 1.png'; this.onerror=null;">
         <div class="brand-text">
           <h1>📋 Patient Data & Category Breakdown</h1>
           <p>My Pain Clinic Global · Live Clinical Conversion & Patient Registry</p>
@@ -666,7 +753,8 @@
         </div>
         <div class="header-tools">
           <div class="search-box">
-            <input type="text" id="patient-search-input" placeholder="🔍 Search patient name..." oninput="onSearchInput()">
+            <input type="text" id="patient-search-input" placeholder="🔍 Search patient name..."
+              oninput="onSearchInput()">
             <span id="search-clear-btn" class="search-clear" onclick="clearSearch()">✕</span>
           </div>
           <button class="btn btn-success btn-sm" onclick="exportFullExcelMaster()" id="patient-excel-btn">
@@ -675,7 +763,8 @@
           <button class="btn btn-primary btn-sm" onclick="exportCurrentTabExcel()" id="tab-excel-btn">
             📊 Export Current Tab Excel
           </button>
-          <button class="btn btn-amber btn-sm" onclick="copyForConversionSheet()" id="copy-conversion-btn" title="Copy Only Consultation rows formatted for Google Sheet">
+          <button class="btn btn-amber btn-sm" onclick="copyForConversionSheet()" id="copy-conversion-btn"
+            title="Copy Only Consultation rows formatted for Google Sheet">
             📋 Copy for Conversion Sheet
           </button>
         </div>
@@ -743,7 +832,7 @@
       if (!d) return '-';
       const date = d instanceof Date ? d : new Date(d);
       if (isNaN(date.getTime())) return String(d);
-      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
     }
 
@@ -1206,11 +1295,11 @@
         p.leadSources.forEach(s => sources.add(s));
       });
 
-      docSelect.innerHTML = '<option value="">All Doctors</option>' + 
+      docSelect.innerHTML = '<option value="">All Doctors</option>' +
         [...doctors].sort().map(d => `<option value="${d}">${cleanDoctorName(d)}</option>`).join('');
-      agentSelect.innerHTML = '<option value="">All Agents</option>' + 
+      agentSelect.innerHTML = '<option value="">All Agents</option>' +
         [...agents].sort().map(a => `<option value="${a}">${a}</option>`).join('');
-      sourceSelect.innerHTML = '<option value="">All Sources</option>' + 
+      sourceSelect.innerHTML = '<option value="">All Sources</option>' +
         [...sources].sort().map(s => `<option value="${s}">${s}</option>`).join('');
 
       docSelect.value = prevDoc;
@@ -1635,7 +1724,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       const today = new Date();
       const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      
+
       // Default to Last 7 days
       const l7 = new Date(today);
       l7.setDate(today.getDate() - 6);
@@ -1647,4 +1736,5 @@
     });
   </script>
 </body>
+
 </html>
