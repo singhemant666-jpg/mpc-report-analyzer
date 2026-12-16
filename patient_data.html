@@ -1536,12 +1536,30 @@
     // ═══════════════════════════════════════════════════════════
     // EXPORT TOOLS (Matching index.html exactly)
     // ═══════════════════════════════════════════════════════════
-    // 1. Copy for Conversion Sheet (Formats Only Consultation for Google Sheet)
+    // 1. Copy for Conversion Sheet (Copies current tab's rows, or Only Consultation when on All Patients)
     function copyForConversionSheet() {
-      const pList = Object.values(filteredPatients).filter(p => p.status === 'Only Consultation' || (p.hasConsultation && !p.hasPackage && !p.hasSingleSession));
+      const tab = TAB_CONFIG.find(t => t.id === currentTab) || TAB_CONFIG[0];
+      const useOnlyConsult = (currentTab === 'all' || currentTab === 'only_consultation');
+      let pList = Object.values(filteredPatients).filter(
+        useOnlyConsult
+          ? (p => p.status === 'Only Consultation' || (p.hasConsultation && !p.hasPackage && !p.hasSingleSession))
+          : tab.filter
+      );
+
+      if (searchQuery) {
+        pList = pList.filter(p =>
+          p.name.toLowerCase().includes(searchQuery) ||
+          p.doctors.some(d => d.toLowerCase().includes(searchQuery)) ||
+          p.agents.some(a => a.toLowerCase().includes(searchQuery)) ||
+          p.registrationAgents.some(a => a.toLowerCase().includes(searchQuery)) ||
+          p.invoices.some(i => i.toLowerCase().includes(searchQuery))
+        );
+      }
+
+      const targetLabel = useOnlyConsult ? 'Only Consultation' : tab.label;
 
       if (!pList.length) {
-        showToast('⚠️ No Only Consultation patients found in current view');
+        showToast(`⚠️ No ${targetLabel} patients found in current view`);
         return;
       }
 
@@ -1552,12 +1570,30 @@
         return `${dateStr}\t${p.name}\t${docClean}\t\t\t\t\t`;
       }).join('\n');
 
-      navigator.clipboard.writeText(rowsText).then(() => {
-        showToast(`📋 Copied ${pList.length} Only Consultation patients to clipboard! Paste (Ctrl+V) into Google Sheet.`, 5000);
-      }).catch(err => {
+      const onCopied = () => showToast(`📋 Copied ${pList.length} ${targetLabel} patients to clipboard! Paste (Ctrl+V) into Google Sheet.`, 5000);
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(rowsText).then(onCopied).catch(() => fallbackCopyText(rowsText, onCopied));
+      } else {
+        fallbackCopyText(rowsText, onCopied);
+      }
+    }
+
+    function fallbackCopyText(text, onSuccess) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (onSuccess) onSuccess();
+      } catch (err) {
         console.error('Clipboard copy failed:', err);
         showToast('❌ Clipboard copy failed. Check browser permissions.');
-      });
+      }
     }
 
     // 2. Export Current Tab to Excel
