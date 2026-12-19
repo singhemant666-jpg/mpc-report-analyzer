@@ -3303,11 +3303,11 @@
         </div>
         <div class="filter-group">
           <label class="filter-label">Date From</label>
-          <input type="date" class="filter-input" id="filter-date-from" onchange="applyFilters()">
+          <input type="date" class="filter-input" id="filter-date-from" onchange="onCustomDateChange()">
         </div>
         <div class="filter-group">
           <label class="filter-label">Date To</label>
-          <input type="date" class="filter-input" id="filter-date-to" onchange="applyFilters()">
+          <input type="date" class="filter-input" id="filter-date-to" onchange="onCustomDateChange()">
         </div>
         <div class="filter-group">
           <label class="filter-label">Doctor</label>
@@ -6628,14 +6628,14 @@
         datasetMaxDate = maxStr;
 
         if (dateFromInput) {
-          dateFromInput.min = minStr;
-          dateFromInput.max = maxStr;
-          dateFromInput.title = `Available dataset dates: ${minStr} to ${maxStr}`;
+          dateFromInput.removeAttribute('min');
+          dateFromInput.removeAttribute('max');
+          dateFromInput.title = `Current dataset: ${minStr} to ${maxStr} (select any custom date to fetch)`;
         }
         if (dateToInput) {
-          dateToInput.min = minStr;
-          dateToInput.max = maxStr;
-          dateToInput.title = `Available dataset dates: ${minStr} to ${maxStr}`;
+          dateToInput.removeAttribute('min');
+          dateToInput.removeAttribute('max');
+          dateToInput.title = `Current dataset: ${minStr} to ${maxStr} (select any custom date to fetch)`;
         }
 
         if (badgeEl) {
@@ -15396,6 +15396,28 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
       const lastDay = new Date(y, m, 0).getDate();
       const endDate = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
       return { startDate, endDate };
+    }
+
+    let customDateTimer = null;
+    function onCustomDateChange() {
+      const monthSelect = document.getElementById('filter-month-select');
+      const dateFromEl = document.getElementById('filter-date-from');
+      const dateToEl = document.getElementById('filter-date-to');
+      if (monthSelect) monthSelect.value = 'custom';
+
+      clearTimeout(customDateTimer);
+      customDateTimer = setTimeout(() => {
+        const from = dateFromEl ? dateFromEl.value : '';
+        const to = dateToEl ? dateToEl.value : '';
+        if (from && to) {
+          if (from > to && dateToEl) {
+            dateToEl.value = from;
+          }
+          fetchLiveCollectionData(true);
+        } else {
+          applyFilters();
+        }
+      }, 250);
     }
 
     async function selectReportMonth(monthVal) {
