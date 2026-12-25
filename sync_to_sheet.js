@@ -8,18 +8,30 @@
 // node sync_to_sheet.js [GoogleWebAppUrl] [startDate] [endDate]
 // ==============================================================================
 
-const fs = require('fs');
+require('dotenv').config();
+
+function isAllowedGoogleScriptUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:' &&
+      u.hostname === 'script.google.com' &&
+      /^\/macros\/s\/[A-Za-z0-9_-]{10,}\/exec$/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
 
 async function syncToSheet(webAppUrl, startDate, endDate) {
-  if (!webAppUrl) {
-    console.error('❌ Please provide your Google Sheet Web App URL.');
-    console.log('To get this URL:');
-    console.log('1. In Google Sheets, open Extensions -> Apps Script');
-    console.log('2. Click Deploy -> New deployment');
-    console.log('3. Select type: Web app');
-    console.log('4. Execute as: Me, Who has access: Anyone');
-    console.log('5. Copy the Web App URL and run:');
-    console.log('   node sync_to_sheet.js <URL>\n');
+  if (!webAppUrl || !isAllowedGoogleScriptUrl(webAppUrl)) {
+    console.error('❌ Please provide a valid HTTPS Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec).');
+    return;
+  }
+
+  const email = process.env.MPC_EMAIL || '';
+  const pass = process.env.MPC_PASSWORD || '';
+  const webhookSecret = process.env.WEBHOOK_SECRET || '';
+  if (!email || !pass) {
+    console.error('❌ Missing MPC_EMAIL or MPC_PASSWORD in environment (.env).');
     return;
   }
 
@@ -33,22 +45,24 @@ async function syncToSheet(webAppUrl, startDate, endDate) {
     endDate = fmt(today);
   }
 
-  console.log(`[MPC] Authenticating from whitelisted local IP...`);
+  console.log(`[MPC] Authenticating...`);
   const loginRes = await fetch('https://api.mypainclinicglobal.com/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ email: 'analytics@mypainclinicglobal.com', pass: 'mpc@mpc12345' })
+    body: JSON.stringify({ email, pass }),
+    signal: AbortSignal.timeout(15000)
   });
   const loginJson = await loginRes.json();
   const token = loginJson.data && loginJson.data.token;
   if (!token) {
-    console.error('❌ Login failed:', loginJson);
+    console.error('❌ Login failed (check MPC_EMAIL/MPC_PASSWORD).');
     return;
   }
 
   console.log(`[MPC] Fetching collection records from ${startDate} to ${endDate}...`);
-  const reportRes = await fetch(`https://api.mypainclinicglobal.com/api/reports/daily-collection?startDate=${startDate}&endDate=${endDate}`, {
-    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' }
+  const reportRes = await fetch(`https://api.mypainclinicglobal.com/api/reports/daily-collection?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`, {
+    headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+    signal: AbortSignal.timeout(20000)
   });
   const reportJson = await reportRes.json();
   const rawRows = reportJson.data && reportJson.data.rows ? reportJson.data.rows : [];
@@ -107,12 +121,14 @@ async function syncToSheet(webAppUrl, startDate, endDate) {
     };
   });
 
-  // 3. Post to Google Sheet Web App
+  // 3. Post to Google Sheet Web App (with optional WEBHOOK_SECRET)
   console.log(`[MPC] Pushing ${rows.length} rows to Google Sheet...`);
+  const payload = webhookSecret ? { secret: webhookSecret, rows } : { rows };
   const postRes = await fetch(webAppUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rows })
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000)
   });
   const postJson = await postRes.json();
   console.log('✅ Google Sheet sync result:', postJson);

@@ -9,8 +9,29 @@
     content="Upload Daily Collection Reports and instantly generate patient conversion analytics, dashboards, and categorized Excel workbooks.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <script src="env.js"></script>
-  <script>window.ENV = window.ENV || {};</script>
+  <script>
+    // Security helpers: HTML escaping, attribute escaping, and CSV formula sanitization
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return '';
+      return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function sanitizeCsvCell(val) {
+      const s = String(val ?? '');
+      return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+    }
+    function csvCell(val) {
+      if (typeof val === 'number') return String(val);
+      return `"${sanitizeCsvCell(val).replace(/"/g, '""')}"`;
+    }
+    // Clear any legacy client-side bearer token stored in localStorage
+    try { localStorage.removeItem('mpc_api_bearer_token'); } catch (e) {}
+    window.ENV = window.ENV || {};
+  </script>
   <!-- Theme: default = light -->
   <script>
     document.documentElement.setAttribute('data-theme', 'light');
@@ -3089,8 +3110,7 @@
               style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--text-muted); cursor:pointer; font-size:14px;"
               id="token-eye-btn">👁️</button>
           </div>
-          <span style="font-size:11px; color:#10b981; display:block; margin-top:4px;">✨ Auto-login active as
-            <strong>analytics@mypainclinicglobal.com</strong> (no manual token needed)</span>
+          <span style="font-size:11px; color:#10b981; display:block; margin-top:4px;">🔒 Credentials &amp; tokens are managed strictly server-side via <code>/api/mpc-cloud</code>.</span>
         </div>
 
         <!-- Date Range & Filters Row -->
@@ -3502,7 +3522,7 @@
             style="background:rgba(245,158,11,0.15); border:1px solid rgba(245,158,11,0.4); color:var(--amber); font-weight:700;">
             📋 Copy for Conversion Sheet
           </button>
-          <a href="patient_data.html" target="_blank" class="btn btn-sm" title="Open full Patient Data (all category tabs) in dedicated URL"
+          <a href="patient_data.html" target="_blank" rel="noopener noreferrer" class="btn btn-sm" title="Open full Patient Data (all category tabs) in dedicated URL"
             style="display:inline-flex; align-items:center; gap:6px; background:rgba(37,99,235,0.15); border:1px solid rgba(37,99,235,0.4); color:var(--primary); font-weight:700; text-decoration:none;">
             🔗 Dedicated Patient Data URL
           </a>
@@ -6562,9 +6582,9 @@
           const today = new Date();
           dateStr = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
         }
-        const name = toProper(p.name);
-        const doctor = cleanDoc(s.doctor || (p.doctors && p.doctors[0]) || '');
-        return `${dateStr}\t${name}\t${doctor}\t\t\t\t\t`;
+        const name = sanitizeCsvCell(toProper(p.name));
+        const doctor = sanitizeCsvCell(cleanDoc(s.doctor || (p.doctors && p.doctors[0]) || ''));
+        return `${sanitizeCsvCell(dateStr)}\t${name}\t${doctor}\t\t\t\t\t`;
       });
 
       const textToCopy = lines.join('\n');
@@ -8129,24 +8149,14 @@
         console.warn('[MoM] Static historical file fetch failed, falling back to live API:', e);
       }
 
-      // 3. Fallback: Fetch directly from API
+      // 3. Fallback: Fetch via server-side /api/mpc-cloud proxy
       try {
-        let tok = localStorage.getItem('mpc_api_bearer_token') || activeLiveToken;
         const fetchMonthApi = async (s, e) => {
-          const q = `startDate=${s}&endDate=${e}`;
-          let rows = [];
-          try {
-            const directUrl = `https://api.mypainclinicglobal.com/api/reports/daily-collection?${q}`;
-            let r = await fetch(directUrl, { headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/json' } });
-            let j = await r.json();
-            rows = j.data && j.data.rows ? j.data.rows : (Array.isArray(j.data) ? j.data : []);
-          } catch (err) {
-            const proxyUrl = `http://localhost:3001/api/mpc-cloud?${q}`;
-            let r = await fetch(proxyUrl);
-            let j = await r.json();
-            rows = j.data && j.data.rows ? j.data.rows : (Array.isArray(j.data) ? j.data : []);
-          }
-          return rows;
+          const q = `startDate=${encodeURIComponent(s)}&endDate=${encodeURIComponent(e)}`;
+          const r = await fetch(`/api/mpc-cloud?${q}`, { credentials: 'same-origin' });
+          if (!r.ok) return [];
+          const j = await r.json();
+          return j.data && j.data.rows ? j.data.rows : (Array.isArray(j.data) ? j.data : []);
         };
 
         const [sepRaw, octRaw] = await Promise.all([
@@ -8596,7 +8606,7 @@
         const bonus = d.pkgConvRate >= targetConv ? bonusAmt : 0;
         const total = consultPayout + pkgComm + bonus;
         return [
-          `"${name}"`,
+          csvCell(name),
           d.consultations,
           consultPayout,
           d.packageRevenue,
@@ -8885,17 +8895,17 @@
         const waLink = phoneFormatted.length >= 10 ? `https://wa.me/${phoneFormatted}?text=${msgText}` : null;
 
         const actionBtn = waLink
-          ? `<a href="${waLink}" target="_blank" class="btn-whatsapp" title="Send WhatsApp follow-up">💬 WhatsApp</a>`
-          : `<button class="btn btn-sm btn-primary" onclick="alert('Follow-up note logged for ${p.name}')" title="Call or log follow up">📞 Follow-up</button>`;
+          ? `<a href="${escapeHtml(waLink)}" target="_blank" rel="noopener noreferrer" class="btn-whatsapp" title="Send WhatsApp follow-up">💬 WhatsApp</a>`
+          : `<button class="btn btn-sm btn-primary" data-note="${escapeHtml('Follow-up note logged for ' + p.name)}" onclick="alert(this.dataset.note)" title="Call or log follow up">📞 Follow-up</button>`;
 
         return `<tr>
-          <td><strong style="color:var(--text-primary);">${p.name}</strong></td>
-          <td style="text-align:center;font-size:11px;color:var(--text-muted);">${p.phone}</td>
-          <td style="text-align:center;font-size:11.5px;">${fmtDate(p.lastVisit)}</td>
-          <td style="text-align:center;font-weight:700;color:var(--rose);">${p.daysInactive} days</td>
+          <td><strong style="color:var(--text-primary);">${escapeHtml(p.name)}</strong></td>
+          <td style="text-align:center;font-size:11px;color:var(--text-muted);">${escapeHtml(p.phone)}</td>
+          <td style="text-align:center;font-size:11.5px;">${escapeHtml(fmtDate(p.lastVisit))}</td>
+          <td style="text-align:center;font-weight:700;color:var(--rose);">${Number(p.daysInactive) || 0} days</td>
           <td style="text-align:center;">${getRiskBadge(p.riskTier)}</td>
-          <td style="font-size:11.5px;">${p.preferredDoctor.replace(/\s*Consulting\s*$/i, '')}</td>
-          <td style="font-size:11px;color:var(--text-muted);">${p.lastService}</td>
+          <td style="font-size:11.5px;">${escapeHtml(p.preferredDoctor.replace(/\s*Consulting\s*$/i, ''))}</td>
+          <td style="font-size:11px;color:var(--text-muted);">${escapeHtml(p.lastService)}</td>
           <td style="text-align:center;font-weight:700;color:var(--emerald);">${formatCurrency(p.totalSpent)}</td>
           <td>${actionBtn}</td>
         </tr>`;
@@ -8926,13 +8936,13 @@
 
       const headers = ['Patient Name', 'Phone / ID', 'Last Visit Date', 'Days Inactive', 'Risk Tier', 'Last Consulting Doctor', 'Last Service', 'Total Spent (INR)'];
       const rows = patients.map(p => [
-        `"${(p.name || '').replace(/"/g, '""')}"`,
-        `"${p.phone || ''}"`,
+        csvCell(p.name || ''),
+        csvCell(p.phone || ''),
         p.lastVisit instanceof Date ? p.lastVisit.toISOString().split('T')[0] : '',
         p.daysInactive,
-        p.riskLabel || p.riskTier,
-        `"${(p.preferredDoctor || '').replace(/"/g, '""')}"`,
-        `"${(p.lastService || '').replace(/"/g, '""')}"`,
+        csvCell(p.riskLabel || p.riskTier),
+        csvCell(p.preferredDoctor || ''),
+        csvCell(p.lastService || ''),
         p.totalSpent || 0
       ]);
 
@@ -9100,17 +9110,17 @@
           const badgeClass = p.velocityTier === 'urgent' ? 'velocity-urgent' : (p.velocityTier === 'warm' ? 'velocity-warm' : 'velocity-fresh');
 
           const actionBtn = waLink
-            ? `<a href="${waLink}" target="_blank" class="btn-whatsapp">💬 WhatsApp</a>`
-            : `<button class="btn btn-sm btn-primary" onclick="alert('Follow-up recorded for ${p.name}')">📞 Call Lead</button>`;
+            ? `<a href="${escapeHtml(waLink)}" target="_blank" rel="noopener noreferrer" class="btn-whatsapp">💬 WhatsApp</a>`
+            : `<button class="btn btn-sm btn-primary" data-note="${escapeHtml('Follow-up recorded for ' + p.name)}" onclick="alert(this.dataset.note)">📞 Call Lead</button>`;
 
           return `<tr>
-            <td><strong style="color:var(--text-primary);">${p.name}</strong></td>
-            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${p.phone}</td>
-            <td style="text-align:center;font-size:11.5px;">${fmtDate(p.consultDate)}</td>
-            <td style="text-align:center;font-weight:700;color:var(--cyan);">${p.daysElapsed}d ago</td>
-            <td style="text-align:center;"><span class="velocity-badge ${badgeClass}">${p.velocityLabel}</span></td>
-            <td style="font-size:11.5px;">${p.doctor.replace(/\s*Consulting\s*$/i, '')}</td>
-            <td style="font-size:11px;color:var(--text-muted);">${p.leadSource}</td>
+            <td><strong style="color:var(--text-primary);">${escapeHtml(p.name)}</strong></td>
+            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${escapeHtml(p.phone)}</td>
+            <td style="text-align:center;font-size:11.5px;">${escapeHtml(fmtDate(p.consultDate))}</td>
+            <td style="text-align:center;font-weight:700;color:var(--cyan);">${Number(p.daysElapsed) || 0}d ago</td>
+            <td style="text-align:center;"><span class="velocity-badge ${badgeClass}">${escapeHtml(p.velocityLabel)}</span></td>
+            <td style="font-size:11.5px;">${escapeHtml(p.doctor.replace(/\s*Consulting\s*$/i, ''))}</td>
+            <td style="font-size:11px;color:var(--text-muted);">${escapeHtml(p.leadSource)}</td>
             <td>${actionBtn}</td>
           </tr>`;
         }).join('');
@@ -9139,16 +9149,16 @@
           const waLink = phoneFormatted.length >= 10 ? `https://wa.me/${phoneFormatted}?text=${msg}` : null;
 
           const actionBtn = waLink
-            ? `<a href="${waLink}" target="_blank" class="btn-whatsapp">💬 Send Renewal Offer</a>`
-            : `<button class="btn btn-sm btn-primary" onclick="alert('Renewal reminder logged for ${p.name}')">📞 Call</button>`;
+            ? `<a href="${escapeHtml(waLink)}" target="_blank" rel="noopener noreferrer" class="btn-whatsapp">💬 Send Renewal Offer</a>`
+            : `<button class="btn btn-sm btn-primary" data-note="${escapeHtml('Renewal reminder logged for ' + p.name)}" onclick="alert(this.dataset.note)">📞 Call</button>`;
 
           return `<tr>
-            <td><strong style="color:var(--text-primary);">${p.name}</strong></td>
-            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${p.phone}</td>
-            <td style="text-align:center;font-size:11.5px;">${fmtDate(p.lastPkgDate)}</td>
-            <td style="text-align:center;font-weight:700;color:var(--amber);">${p.daysSincePkg} days</td>
-            <td style="font-size:11.5px;color:var(--purple);font-weight:600;">${p.currentPackage}</td>
-            <td style="font-size:11.5px;">${p.doctor.replace(/\s*Consulting\s*$/i, '')}</td>
+            <td><strong style="color:var(--text-primary);">${escapeHtml(p.name)}</strong></td>
+            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${escapeHtml(p.phone)}</td>
+            <td style="text-align:center;font-size:11.5px;">${escapeHtml(fmtDate(p.lastPkgDate))}</td>
+            <td style="text-align:center;font-weight:700;color:var(--amber);">${Number(p.daysSincePkg) || 0} days</td>
+            <td style="font-size:11.5px;color:var(--purple);font-weight:600;">${escapeHtml(p.currentPackage)}</td>
+            <td style="font-size:11.5px;">${escapeHtml(p.doctor.replace(/\s*Consulting\s*$/i, ''))}</td>
             <td style="text-align:center;font-weight:700;color:var(--emerald);">${formatCurrency(p.totalSpent)}</td>
             <td>${actionBtn}</td>
           </tr>`;
@@ -9177,15 +9187,15 @@
           const waLink = phoneFormatted.length >= 10 ? `https://wa.me/${phoneFormatted}?text=${msg}` : null;
 
           const actionBtn = waLink
-            ? `<a href="${waLink}" target="_blank" class="btn-whatsapp">💎 VIP WhatsApp</a>`
-            : `<button class="btn btn-sm btn-primary" onclick="alert('VIP note logged for ${p.name}')">📞 Call</button>`;
+            ? `<a href="${escapeHtml(waLink)}" target="_blank" rel="noopener noreferrer" class="btn-whatsapp">💎 VIP WhatsApp</a>`
+            : `<button class="btn btn-sm btn-primary" data-note="${escapeHtml('VIP note logged for ' + p.name)}" onclick="alert(this.dataset.note)">📞 Call</button>`;
 
           return `<tr>
-            <td><strong style="color:var(--text-primary);"><span style="color:#f59e0b;">★</span> ${p.name}</strong></td>
-            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${p.phone}</td>
-            <td style="text-align:center;font-size:11.5px;">${fmtDate(p.lastVisit)}</td>
-            <td style="text-align:center;font-weight:700;color:var(--rose);">${p.daysSinceVisit} days</td>
-            <td style="font-size:11.5px;">${p.preferredDoctor.replace(/\s*Consulting\s*$/i, '')}</td>
+            <td><strong style="color:var(--text-primary);"><span style="color:#f59e0b;">★</span> ${escapeHtml(p.name)}</strong></td>
+            <td style="text-align:center;font-size:11px;color:var(--text-muted);">${escapeHtml(p.phone)}</td>
+            <td style="text-align:center;font-size:11.5px;">${escapeHtml(fmtDate(p.lastVisit))}</td>
+            <td style="text-align:center;font-weight:700;color:var(--rose);">${Number(p.daysSinceVisit) || 0} days</td>
+            <td style="font-size:11.5px;">${escapeHtml(p.preferredDoctor.replace(/\s*Consulting\s*$/i, ''))}</td>
             <td style="text-align:center;font-weight:800;color:var(--emerald);">${formatCurrency(p.totalSpent)}</td>
             <td>${actionBtn}</td>
           </tr>`;
@@ -9235,12 +9245,12 @@
       } else if (currentActionQueueTab === 'renewal') {
         headers = ['Patient Name', 'Contact', 'Last Pkg Date', 'Days Since Purchase', 'Current Package', 'Doctor', 'Total Spent (INR)', 'Pending Amount (INR)', 'Package Cost (INR)', 'Amount Paid (INR)'];
         rows = list.map(p => [
-          `"${(p.name || '').replace(/"/g, '""')}"`,
-          `"${p.phone || ''}"`,
+          csvCell(p.name || ''),
+          csvCell(p.phone || ''),
           p.lastPkgDate instanceof Date ? p.lastPkgDate.toISOString().split('T')[0] : '',
           p.daysSincePkg,
-          `"${(p.currentPackage || '').replace(/"/g, '""')}"`,
-          `"${(p.doctor || '').replace(/"/g, '""')}"`,
+          csvCell(p.currentPackage || ''),
+          csvCell(p.doctor || ''),
           p.totalSpent || 0,
           p.pendingAmount || 0,
           p.pkgCost || 0,
@@ -9249,11 +9259,11 @@
       } else if (currentActionQueueTab === 'vip') {
         headers = ['VIP Patient Name', 'Contact', 'Last Visit Date', 'Days Since Visit', 'Preferred Doctor', 'Lifetime Spend (INR)'];
         rows = list.map(p => [
-          `"${(p.name || '').replace(/"/g, '""')}"`,
-          `"${p.phone || ''}"`,
+          csvCell(p.name || ''),
+          csvCell(p.phone || ''),
           p.lastVisit instanceof Date ? p.lastVisit.toISOString().split('T')[0] : '',
           p.daysSinceVisit,
-          `"${(p.preferredDoctor || '').replace(/"/g, '""')}"`,
+          csvCell(p.preferredDoctor || ''),
           p.totalSpent || 0
         ]);
       }
@@ -11389,13 +11399,13 @@
       tbody.innerHTML = filtered.map((item, idx) => `
         <tr style="border-bottom:1px solid var(--border);">
           <td style="text-align:center; font-weight:700; color:var(--text-muted);">${idx + 1}</td>
-          <td style="font-weight:700; color:var(--text-primary);">${item.patientName}</td>
+          <td style="font-weight:700; color:var(--text-primary);">${escapeHtml(item.patientName)}</td>
           <td style="font-weight:600; color:var(--text-secondary);">${item.initialPkg}</td>
-          <td style="color:var(--text-muted);">${item.initialDateStr}</td>
+          <td style="color:var(--text-muted);">${escapeHtml(item.initialDateStr)}</td>
           <td style="font-weight:600; color:var(--purple);">${item.renNamesStr}</td>
           <td style="color:var(--text-muted); font-size:12px;">${item.renDatesStr}</td>
-          <td>${item.doctor}</td>
-          <td>${item.agent}</td>
+          <td>${escapeHtml(item.doctor)}</td>
+          <td>${escapeHtml(item.agent)}</td>
           <td style="text-align:right; font-weight:700; color:var(--emerald);">${formatCurrency(item.initialRevenue)}</td>
           <td style="text-align:right; font-weight:700; color:var(--purple);">${formatCurrency(item.renewalRevenue)}</td>
           <td style="text-align:right; font-weight:700; color:var(--emerald);">${formatCurrency(item.totalPaid)}</td>
@@ -11497,17 +11507,17 @@
       const headers = ['#', 'Patient Name', 'Initial 1st Package', 'Initial Date', 'Initial Package Revenue (Rs)', 'Renewed Packages', 'Renewal Dates', 'Doctor', 'Agent', 'Renewal Package Revenue (Rs)', 'Total Paid (Rs)', 'Status / Stage', 'Has Renewal'];
       const rows = currentPRMPatients.map((p, idx) => [
         idx + 1,
-        `"${p.patientName}"`,
-        `"${stripHtml(p.initialPkg)}"`,
-        `"${p.initialDateStr || '-'}"`,
+        csvCell(p.patientName),
+        csvCell(stripHtml(p.initialPkg)),
+        csvCell(p.initialDateStr || '-'),
         p.initialRevenue || 0,
-        `"${stripHtml(p.renNamesStr)}"`,
-        `"${stripHtml(p.renDatesStr)}"`,
-        `"${p.doctor || '-'}"`,
-        `"${p.agent || '-'}"`,
+        csvCell(stripHtml(p.renNamesStr)),
+        csvCell(stripHtml(p.renDatesStr)),
+        csvCell(p.doctor || '-'),
+        csvCell(p.agent || '-'),
         p.renewalRevenue || 0,
         p.totalPaid || 0,
-        `"${stripHtml(p.stageBadge)}"`,
+        csvCell(stripHtml(p.stageBadge)),
         p.hasRenewal ? 'Yes' : 'No'
       ]);
 
@@ -11798,12 +11808,12 @@
       tbody.innerHTML = list.map((item, idx) => `
         <tr style="border-bottom:1px solid var(--border);">
           <td style="text-align:center; font-weight:700; color:var(--text-muted);">${idx + 1}</td>
-          <td style="font-weight:700; color:var(--cyan);">${item.patientName}</td>
+          <td style="font-weight:700; color:var(--cyan);">${escapeHtml(item.patientName)}</td>
           <td style="font-weight:600; color:var(--text-primary);">${item.initialPkg}</td>
-          <td style="font-size:0.8rem; color:var(--text-muted);">${item.initialDateStr}</td>
+          <td style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(item.initialDateStr)}</td>
           <td style="color:var(--purple); font-weight:600;">${item.renNamesStr}</td>
           <td style="font-size:0.8rem; color:var(--text-muted);">${item.renDatesStr}</td>
-          <td>${item.agent}</td>
+          <td>${escapeHtml(item.agent)}</td>
           <td style="font-weight:700; color:var(--emerald); text-align:right;">${formatCurrency(item.initialRevenue)}</td>
           <td style="font-weight:700; color:var(--purple); text-align:right;">${formatCurrency(item.renewalRevenue)}</td>
           <td style="font-weight:700; color:var(--emerald); text-align:right;">${formatCurrency(item.totalPaid)}</td>
@@ -11888,16 +11898,16 @@
       const headers = ['#', 'Patient Name', 'Initial 1st Package', 'Initial Date', 'Initial Package Revenue (Rs)', 'Renewed Packages', 'Renewal Dates', 'Agent', 'Renewal Package Revenue (Rs)', 'Total Paid (Rs)', 'Status / Stage'];
       const rows = currentDPMPatients.map((p, idx) => [
         idx + 1,
-        `"${p.patientName}"`,
-        `"${stripHtml(p.initialPkg)}"`,
-        `"${p.initialDateStr || '-'}"`,
+        csvCell(p.patientName),
+        csvCell(stripHtml(p.initialPkg)),
+        csvCell(p.initialDateStr || '-'),
         p.initialRevenue || 0,
-        `"${stripHtml(p.renNamesStr)}"`,
-        `"${stripHtml(p.renDatesStr)}"`,
-        `"${p.agent || '-'}"`,
+        csvCell(stripHtml(p.renNamesStr)),
+        csvCell(stripHtml(p.renDatesStr)),
+        csvCell(p.agent || '-'),
         p.renewalRevenue || 0,
         p.totalPaid || 0,
-        `"${stripHtml(p.stageBadge)}"`
+        csvCell(stripHtml(p.stageBadge))
       ]);
 
       const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -12473,13 +12483,13 @@
             renewedPkgHTML = renewalPkgs.map(s => {
               const label = s.packageStageLabel || '2nd Package';
               const idParts = [];
-              if (s.cartId) idParts.push(`Cart #${s.cartId}`);
-              if (s.userplanId) idParts.push(`Plan #${s.userplanId}`);
+              if (s.cartId) idParts.push(`Cart #${escapeHtml(s.cartId)}`);
+              if (s.userplanId) idParts.push(`Plan #${escapeHtml(s.userplanId)}`);
               const idTag = idParts.length > 0 ? ` <span style="font-size:10px; color:var(--text-muted); font-weight:500;">(${idParts.join(' • ')})</span>` : '';
               return `
                 <div style="font-size:0.8rem; margin-bottom:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <span style="background:rgba(139,92,246,0.2); color:var(--purple); border:1px solid rgba(139,92,246,0.4); padding:2px 7px; border-radius:4px; font-weight:700; font-size:0.7rem; white-space:nowrap;">${label}</span>
-                  <span style="color:var(--text-primary); font-weight:600;">${s.packageName}</span>
+                  <span style="background:rgba(139,92,246,0.2); color:var(--purple); border:1px solid rgba(139,92,246,0.4); padding:2px 7px; border-radius:4px; font-weight:700; font-size:0.7rem; white-space:nowrap;">${escapeHtml(label)}</span>
+                  <span style="color:var(--text-primary); font-weight:600;">${escapeHtml(s.packageName)}</span>
                   ${idTag}
                 </div>
               `;
@@ -12498,15 +12508,15 @@
         const invoiceNosText = getPatientInvoiceNos(p, displayServices);
 
         return `<tr>
-          <td style="color:var(--text-primary);font-weight:600">${p.name}</td>
-          <td style="color:var(--cyan);font-weight:500">${getPatientConsultingDate(p)}</td>
-          <td style="color:var(--text-secondary);font-weight:500">${getPatientPaymentDates(p, displayServices)}</td>
+          <td style="color:var(--text-primary);font-weight:600">${escapeHtml(p.name)}</td>
+          <td style="color:var(--cyan);font-weight:500">${escapeHtml(getPatientConsultingDate(p))}</td>
+          <td style="color:var(--text-secondary);font-weight:500">${escapeHtml(getPatientPaymentDates(p, displayServices))}</td>
           ${packageColsHTML}
-          <td>${(Array.isArray(p.doctors) ? p.doctors : Array.from(p.doctors || [])).join(', ') || '-'}</td>
-          <td>${(Array.isArray(p.agents) ? p.agents : Array.from(p.agents || [])).join(', ') || '-'}</td>
-          <td>${(Array.isArray(p.leadSources) ? p.leadSources : Array.from(p.leadSources || [])).join(', ') || '-'}</td>
-          <td>${paymentModesText}</td>
-          <td>${invoiceNosText}</td>
+          <td>${escapeHtml((Array.isArray(p.doctors) ? p.doctors : Array.from(p.doctors || [])).join(', ') || '-')}</td>
+          <td>${escapeHtml((Array.isArray(p.agents) ? p.agents : Array.from(p.agents || [])).join(', ') || '-')}</td>
+          <td>${escapeHtml((Array.isArray(p.leadSources) ? p.leadSources : Array.from(p.leadSources || [])).join(', ') || '-')}</td>
+          <td>${escapeHtml(paymentModesText)}</td>
+          <td>${escapeHtml(invoiceNosText)}</td>
           <td>${pkgVal ? formatCurrency(pkgVal) : '-'}</td>
           <td style="font-weight:600">${nonConsultPaid ? formatCurrency(nonConsultPaid) : '-'}</td>
           <td style="color:var(--cyan)">${consultPaid ? formatCurrency(consultPaid) : '-'}</td>
@@ -12672,19 +12682,19 @@
             : svc.type === 'package' ? 'Package' : 'Single Session';
 
           rows += `<tr>
-            <td style="color:var(--text-primary);font-weight:600">${p.name}</td>
-            <td>${svc.packageName || '-'}</td>
+            <td style="color:var(--text-primary);font-weight:600">${escapeHtml(p.name)}</td>
+            <td>${escapeHtml(svc.packageName || '-')}</td>
             <td><span class="badge ${badgeClass}">${typeLabel}</span></td>
-            <td>${svc.doctor || '-'}</td>
-            <td>${svc.agent || '-'}</td>
-            <td>${svc.leadSource || '-'}</td>
-            <td>${svc.paymentMode || '-'}</td>
-            <td>${svc.invoiceNo || '-'}</td>
+            <td>${escapeHtml(svc.doctor || '-')}</td>
+            <td>${escapeHtml(svc.agent || '-')}</td>
+            <td>${escapeHtml(svc.leadSource || '-')}</td>
+            <td>${escapeHtml(svc.paymentMode || '-')}</td>
+            <td>${escapeHtml(svc.invoiceNo || '-')}</td>
             <td>${formatCurrency(svc.packageCost)}</td>
             <td>${formatCurrency(svc.amountPaid)}</td>
             <td style="color:var(--emerald);font-weight:600">${formatCurrency(svc.proportionalPaid)}</td>
-            <td>${formatDate(svc.paymentDate)}</td>
-            <td><span class="badge ${getBadgeClass(p.status)}">${p.status}</span></td>
+            <td>${escapeHtml(formatDate(svc.paymentDate))}</td>
+            <td><span class="badge ${getBadgeClass(p.status)}">${escapeHtml(p.status)}</span></td>
           </tr>`;
         }
       }
@@ -13453,20 +13463,20 @@
       const headers = ['Patient Name', 'Consulting Date', 'Payment Date', 'Consultation', 'Package', 'Single Session', 'Packages',
         'Doctors', 'Agents', 'Lead Sources', 'Payment Mode', 'Invoice No.', 'Total Paid', 'Final Status'];
       const rows = pList.map(p => [
-        `"${p.name}"`,
-        `"${getPatientConsultingDate(p)}"`,
-        `"${getPatientPaymentDates(p)}"`,
+        csvCell(p.name),
+        csvCell(getPatientConsultingDate(p)),
+        csvCell(getPatientPaymentDates(p)),
         p.hasConsultation ? 'Yes' : 'No',
         p.hasPackage ? 'Yes' : 'No',
         p.hasSingleSession ? 'Yes' : 'No',
-        `"${p.packages.join('; ')}"`,
-        `"${p.doctors.join('; ')}"`,
-        `"${p.agents.join('; ')}"`,
-        `"${p.leadSources.join('; ')}"`,
-        `"${getPatientPaymentModes(p, p.services)}"`,
-        `"${getPatientInvoiceNos(p, p.services)}"`,
+        csvCell(p.packages.join('; ')),
+        csvCell(p.doctors.join('; ')),
+        csvCell(p.agents.join('; ')),
+        csvCell(p.leadSources.join('; ')),
+        csvCell(getPatientPaymentModes(p, p.services)),
+        csvCell(getPatientInvoiceNos(p, p.services)),
         p.totalPaid,
-        `"${p.status}"`
+        csvCell(p.status)
       ]);
 
       const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -13582,11 +13592,11 @@
       const ssContainer = document.getElementById('single-session-tags');
 
       cContainer.innerHTML = config.consultationKeywords.map(kw =>
-        `<span class="config-tag">${kw}<span class="remove" onclick="removeConfigTag('consultation','${kw}')">×</span></span>`
+        `<span class="config-tag">${escapeHtml(kw)}<span class="remove" data-type="consultation" data-kw="${escapeHtml(kw)}" onclick="removeConfigTag(this.dataset.type, this.dataset.kw)">×</span></span>`
       ).join('');
 
       ssContainer.innerHTML = config.singleSessionKeywords.map(kw =>
-        `<span class="config-tag">${kw}<span class="remove" onclick="removeConfigTag('single-session','${kw}')">×</span></span>`
+        `<span class="config-tag">${escapeHtml(kw)}<span class="remove" data-type="single-session" data-kw="${escapeHtml(kw)}" onclick="removeConfigTag(this.dataset.type, this.dataset.kw)">×</span></span>`
       ).join('');
     }
 
@@ -13660,7 +13670,7 @@
       const toast = document.createElement('div');
       toast.className = `toast ${type}`;
       const icons = { success: '✅', error: '❌', info: 'ℹ️' };
-      toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span>${message}</span>`;
+      toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span>${escapeHtml(message)}</span>`;
       container.appendChild(toast);
       setTimeout(() => {
         toast.style.opacity = '0';
@@ -13970,7 +13980,7 @@
       if (listElem) {
         listElem.innerHTML = uploadedFiles.map((f, idx) => `
           <div class="selected-file-badge">
-            <span>📄 ${f.name}</span>
+            <span>📄 ${escapeHtml(f.name)}</span>
             <span style="opacity:0.75; font-weight:400; font-size:11px;">(${(f.size / 1024).toFixed(0)} KB)</span>
             <span class="remove-file" title="Remove file" onclick="event.stopPropagation(); removeFile(${idx});">✕</span>
           </div>
@@ -14298,12 +14308,12 @@
 
       tbody.innerHTML = records.map(r => `
         <tr style="border-bottom:1px solid var(--border);">
-          <td style="padding:6px 10px; font-weight:600; color:var(--text-primary);">${r.name}</td>
-          <td style="padding:6px 10px; color:var(--text-secondary);">${r.status}</td>
-          <td style="padding:6px 10px; color:var(--cyan);">${r.consultDate}</td>
-          <td style="padding:6px 10px;">${r.pkgChain}</td>
+          <td style="padding:6px 10px; font-weight:600; color:var(--text-primary);">${escapeHtml(r.name)}</td>
+          <td style="padding:6px 10px; color:var(--text-secondary);">${escapeHtml(r.status)}</td>
+          <td style="padding:6px 10px; color:var(--cyan);">${escapeHtml(r.consultDate)}</td>
+          <td style="padding:6px 10px;">${escapeHtml(r.pkgChain)}</td>
           <td style="padding:6px 10px; text-align:center;">
-            <span style="background:rgba(16,185,129,0.15); color:var(--emerald); border:1px solid rgba(16,185,129,0.3); padding:2px 8px; border-radius:10px; font-size:0.72rem; font-weight:600; white-space:nowrap;">${r.auditTag || '✅ Reconciled'}</span>
+            <span style="background:rgba(16,185,129,0.15); color:var(--emerald); border:1px solid rgba(16,185,129,0.3); padding:2px 8px; border-radius:10px; font-size:0.72rem; font-weight:600; white-space:nowrap;">${escapeHtml(r.auditTag || '✅ Reconciled')}</span>
           </td>
         </tr>
       `).join('');
@@ -14354,93 +14364,22 @@
     }
 
     async function callAIProviderAPI(promptText) {
-      const provider = aiConfig.provider || 'groq';
-      let apiKey = aiConfig.apiKey ? aiConfig.apiKey.trim() : '';
-      if (!apiKey && provider === 'groq') {
-        apiKey = getEnvGroqKey();
-      }
-
-      // Try Vercel Serverless Function first (/api/ai)
+      // Strictly route AI requests through server-side /api/ai proxy (no browser API keys or dangerously-allow-browser)
       try {
-        const vercelRes = await fetch('/api/ai', {
+        const res = await fetch('/api/ai', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
           body: JSON.stringify({ prompt: promptText })
         });
-        if (vercelRes.ok) {
-          const vercelData = await vercelRes.json();
-          if (vercelData.result) return vercelData.result;
-        }
-      } catch (e) { }
-
-      if (!apiKey || provider === 'builtin') {
-        return null; // Fallback to built-in smart analytical engine
-      }
-
-      try {
-        if (provider === 'gemini') {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
-          });
+        if (res.ok) {
           const data = await res.json();
-          if (data.error) throw new Error(data.error.message || 'Gemini API Error');
-          return data.candidates[0].content.parts[0].text;
-        } else if (provider === 'openai' || provider === 'groq') {
-          const endpoint = provider === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
-          const modelsToTry = provider === 'groq' ? ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'] : ['gpt-4o', 'gpt-4o-mini'];
-
-          let lastErr = null;
-          for (const model of modelsToTry) {
-            try {
-              const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${apiKey}`
-                },
-                body: JSON.stringify({
-                  model: model,
-                  messages: [{ role: 'user', content: promptText }]
-                })
-              });
-              const data = await res.json();
-              if (!data.error && data.choices && data.choices[0] && data.choices[0].message) {
-                return data.choices[0].message.content;
-              }
-              lastErr = data.error ? (data.error.message || JSON.stringify(data.error)) : 'Model response error';
-            } catch (e) {
-              lastErr = e.message;
-            }
-          }
-          if (lastErr) throw new Error(lastErr);
-        } else if (provider === 'claude') {
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-key': apiKey,
-              'anthropic-version': '2023-06-01',
-              'dangerously-allow-browser': 'true'
-            },
-            body: JSON.stringify({
-              model: 'claude-3-5-haiku-20241022',
-              max_tokens: 1000,
-              messages: [{ role: 'user', content: promptText }]
-            })
-          });
-          const data = await res.json();
-          if (data.error) throw new Error(data.error.message || 'Claude API Error');
-          return data.content[0].text;
+          if (data.result) return data.result;
         }
-      } catch (err) {
-        console.warn('External AI call failed, using built-in analytical engine:', err);
-        showToast('External AI Key Error: ' + err.message + '. Used Built-in Math Engine instead.', 'warning');
-        return null;
+      } catch (e) {
+        console.warn('Server AI proxy unavailable, using built-in analytical engine:', e.message);
       }
-      return null;
+      return null; // Fallback to built-in smart analytical engine
     }
 
     function buildFullAIDatasetPrompt(m) {
@@ -14669,8 +14608,8 @@ Task: Conduct a deep, rigorous Financial & Clinical Revenue Audit Report formatt
 3. **Doctor Consultation Standardization**: Train all consulting doctors on top converter protocols to maintain 90%+ conversion.`;
       }
 
-      // Render nicely in markdown/HTML
-      box.innerHTML = aiResponseText
+      // Render nicely in markdown/HTML (escape untrusted content FIRST to prevent XSS)
+      box.innerHTML = escapeHtml(aiResponseText)
         .replace(/^### (.*$)/gim, '<h4 style="color:var(--cyan); margin:14px 0 6px 0; font-size:1rem; font-weight:700;">$1</h4>')
         .replace(/^## (.*$)/gim, '<h3 style="color:var(--purple); margin:16px 0 8px 0; font-size:1.1rem; font-weight:800;">$1</h3>')
         .replace(/\*\*(.*?)\*\*/g, '<strong style="color:var(--text-primary); font-weight:700;">$1</strong>')
@@ -14687,7 +14626,7 @@ Task: Conduct a deep, rigorous Financial & Clinical Revenue Audit Report formatt
       if (!box) return;
 
       const m = currentMetrics || {};
-      box.innerHTML = `<div style="color:var(--cyan);">⌛ Processing AI Financial & Ledger Query: "${query}"...</div>`;
+      box.innerHTML = `<div style="color:var(--cyan);">⌛ Processing AI Financial & Ledger Query: "${escapeHtml(query)}"...</div>`;
 
       const datasetContext = buildFullAIDatasetPrompt(m);
       const promptText = `${datasetContext}
@@ -14720,7 +14659,7 @@ Task: Provide a precise, mathematically accurate, quantitative answer based stri
         }
       }
 
-      box.innerHTML = aiResponseText
+      box.innerHTML = escapeHtml(aiResponseText)
         .replace(/^### (.*$)/gim, '<h4 style="color:var(--cyan); margin:12px 0 6px 0; font-size:0.95rem;">$1</h4>')
         .replace(/\*\*(.*?)\*\*/g, '<strong style="color:var(--text-primary);">$1</strong>')
         .replace(/^- (.*$)/gim, '<li style="margin-left:16px; margin-bottom:4px;">$1</li>')
@@ -15294,46 +15233,60 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
     initTheme();
 
     // ==================== MPC GLOBAL LIVE API & DATABASE INTEGRATION ====================
-    const MPC_AUTH_CREDENTIALS = {
-      email: 'analytics@mypainclinicglobal.com',
-      pass: 'mpc@mpc12345'
-    };
-
-    let activeLiveToken = localStorage.getItem('mpc_api_bearer_token') || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NDIsInJvbGUiOjEsIm5hbWUiOiJhbmFseXRpY3NAbXlwYWluY2xpbmljZ2xvYmFsLmNvbSIsImlhdCI6MTc5NDkwMzY5MiwiZXhwIjoxODI2NDYxMjkyfQ.-FR_1kVhUE9hW_TwqEDCPFcuAdq6nF4xkO0yDmZ8gpc';
+    // All MPC Cloud credentials and tokens are managed exclusively server-side via /api/mpc-cloud.
     let autoRefreshTimer = null;
 
-    async function getFreshMpcToken() {
-      try {
-        console.log('[MPC API] Requesting fresh auth token for', MPC_AUTH_CREDENTIALS.email);
-        const res = await fetch('https://api.mypainclinicglobal.com/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(MPC_AUTH_CREDENTIALS)
-        });
-        const json = await res.json();
-        if (json && json.data && json.data.token) {
-          activeLiveToken = json.data.token;
-          localStorage.setItem('mpc_api_bearer_token', activeLiveToken);
-          const tokInput = document.getElementById('api-token-input');
-          if (tokInput) tokInput.value = activeLiveToken;
-          console.log('[MPC API] Successfully acquired fresh bearer token ✅');
-          return activeLiveToken;
-        } else {
-          console.warn('[MPC API] Auto-login response unexpected:', json);
-        }
-      } catch (err) {
-        console.error('[MPC API] Auto-login request error:', err);
+    function promptPortalLogin(onSuccess) {
+      let overlay = document.getElementById('mpc-auth-overlay');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'mpc-auth-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);backdrop-filter:blur(6px);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        overlay.innerHTML = `
+          <form id="mpc-auth-form" style="background:#fff;color:#0f172a;padding:28px;border-radius:16px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,0.3);font-family:inherit;">
+            <h3 style="margin:0 0 6px;font-size:18px;">🔐 Portal Sign In</h3>
+            <p style="margin:0 0 16px;font-size:13px;color:#64748b;">Enter the clinic portal password to view live reports.</p>
+            <input id="mpc-auth-password" type="password" autocomplete="current-password" placeholder="Password" required
+              style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;margin-bottom:10px;box-sizing:border-box;">
+            <div id="mpc-auth-error" style="color:#dc2626;font-size:12px;margin-bottom:10px;display:none;"></div>
+            <button type="submit" style="width:100%;padding:10px 14px;border:none;border-radius:8px;background:#0284c7;color:#fff;font-weight:700;cursor:pointer;font-size:14px;">Sign In</button>
+          </form>`;
+        document.body.appendChild(overlay);
       }
-      return activeLiveToken;
+      overlay.style.display = 'flex';
+      const form = document.getElementById('mpc-auth-form');
+      const errEl = document.getElementById('mpc-auth-error');
+      const pwdEl = document.getElementById('mpc-auth-password');
+      pwdEl.value = '';
+      errEl.style.display = 'none';
+      pwdEl.focus();
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const r = await fetch('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ password: pwdEl.value })
+          });
+          const j = await r.json();
+          if (r.ok && j.success) {
+            overlay.style.display = 'none';
+            if (typeof onSuccess === 'function') onSuccess();
+          } else {
+            errEl.textContent = j.error || 'Invalid password';
+            errEl.style.display = 'block';
+          }
+        } catch {
+          errEl.textContent = 'Network error. Please retry.';
+          errEl.style.display = 'block';
+        }
+      };
     }
 
     function openDbConfigModal() {
       const modal = document.getElementById('mysql-db-modal');
       if (!modal) return;
-      const tokInput = document.getElementById('api-token-input');
-      if (tokInput && !tokInput.value) {
-        tokInput.value = localStorage.getItem('mpc_api_bearer_token') || activeLiveToken;
-      }
       modal.classList.add('show');
     }
 
@@ -15444,11 +15397,6 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
     }
 
     async function saveAndSyncLiveAPI() {
-      const tokenInput = document.getElementById('api-token-input');
-      if (tokenInput && tokenInput.value.trim()) {
-        activeLiveToken = tokenInput.value.trim();
-        localStorage.setItem('mpc_api_bearer_token', activeLiveToken);
-      }
       closeDbConfigModal();
       await fetchLiveCollectionData(true);
     }
@@ -15461,17 +15409,16 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
         resArea.style.display = 'block';
         resArea.style.background = 'rgba(6,182,212,0.1)';
         resArea.style.color = 'var(--cyan)';
-        resArea.textContent = 'Testing connection to MPC Global API...';
+        resArea.textContent = 'Testing connection via secure server proxy (/api/mpc-cloud)...';
       }
 
       try {
-        let tok = document.getElementById('api-token-input')?.value?.trim() || activeLiveToken;
-        if (!tok) tok = await getFreshMpcToken();
-
-        const testUrl = 'https://api.mypainclinicglobal.com/api/reports/daily-collection?startDate=2026-11-01&endDate=2026-11-17';
-        const resp = await fetch(testUrl, {
-          headers: { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/json' }
+        const resp = await fetch('/api/mpc-cloud?startDate=2026-11-01&endDate=2026-11-07', {
+          credentials: 'same-origin'
         });
+        if (resp.status === 401) {
+          throw new Error('Authentication required. Please sign in.');
+        }
         const json = await resp.json();
         const rows = json.data && json.data.rows ? json.data.rows : (Array.isArray(json.data) ? json.data : []);
 
@@ -15479,23 +15426,16 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
           if (resArea) {
             resArea.style.background = 'rgba(16,185,129,0.15)';
             resArea.style.color = '#10b981';
-            resArea.innerHTML = `✅ <strong>Connected successfully!</strong> Found ${rows.length} live records for current period.`;
-          }
-        } else if (json.message && json.message.toLowerCase().includes('token')) {
-          const freshTok = await getFreshMpcToken();
-          if (resArea) {
-            resArea.style.background = 'rgba(16,185,129,0.15)';
-            resArea.style.color = '#10b981';
-            resArea.innerHTML = `✅ <strong>Auto-authenticated!</strong> Fresh token generated successfully.`;
+            resArea.innerHTML = `✅ <strong>Connected securely!</strong> Found ${rows.length} live records.`;
           }
         } else {
-          throw new Error(json.message || 'HTTP ' + resp.status);
+          throw new Error(json.error || json.message || 'HTTP ' + resp.status);
         }
       } catch (err) {
         if (resArea) {
           resArea.style.background = 'rgba(239,68,68,0.15)';
           resArea.style.color = '#ef4444';
-          resArea.innerHTML = `❌ Connection test failed: ${err.message}`;
+          resArea.innerHTML = `❌ Connection test failed: ${escapeHtml(err.message)}`;
         }
       } finally {
         if (btn) btn.disabled = false;
@@ -15503,7 +15443,7 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
     }
 
     async function fetchLiveCollectionData(showProgress = true) {
-      if (showProgress) showLoading('Fetching live Daily Collection Report from MPC API...');
+      if (showProgress) showLoading('Fetching live Daily Collection Report via secure server proxy...');
 
       const monthSelect = document.getElementById('filter-month-select');
       const selectedMonth = monthSelect ? monthSelect.value : 'today';
@@ -15528,53 +15468,30 @@ In 3-4 bullet points, identify the most likely ROOT CAUSE and suggest the exact 
       const branchId = branchIdInput ? branchIdInput.value.trim() : '';
       const doctorId = doctorIdInput ? doctorIdInput.value.trim() : '';
 
-      let queryParams = `startDate=${startDate}&endDate=${endDate}`;
-      if (branchId) queryParams += `&branchId=${branchId}`;
-      if (doctorId) queryParams += `&doctorId=${doctorId}`;
-
-      let tok = localStorage.getItem('mpc_api_bearer_token') || activeLiveToken;
-      const apiEndpoint = document.getElementById('api-endpoint-input')?.value?.trim() || 'https://api.mypainclinicglobal.com/api/reports/daily-collection';
+      const params = new URLSearchParams({ startDate, endDate });
+      if (branchId) params.set('branchId', branchId);
+      if (doctorId) params.set('doctorId', doctorId);
 
       let rawApiResponse = null;
-      let usedDirect = false;
 
-      // Primary Attempt: Direct MPC API
       try {
-        const directUrl = `${apiEndpoint}?${queryParams}`;
-        let res = await fetch(directUrl, {
-          headers: {
-            'Authorization': 'Bearer ' + tok,
-            'Accept': 'application/json'
-          }
+        const res = await fetch(`/api/mpc-cloud?${params.toString()}`, {
+          credentials: 'same-origin'
         });
-
-        let json = await res.json();
-
-        // If token expired / logged out, self-heal immediately with auto-login
-        if (res.status === 401 || (json && (json.code === 401 || (json.message && json.message.toLowerCase().includes('token'))))) {
-          console.log('[MPC API] Token expired or logged out. Re-authenticating...');
-          if (showProgress) showLoading('Renewing secure API session...');
-          tok = await getFreshMpcToken();
-          res = await fetch(directUrl, {
-            headers: {
-              'Authorization': 'Bearer ' + tok,
-              'Accept': 'application/json'
-            }
-          });
-          json = await res.json();
+        if (res.status === 401) {
+          if (showProgress) hideLoading();
+          promptPortalLogin(() => fetchLiveCollectionData(showProgress));
+          return;
         }
-
-        rawApiResponse = json;
-        usedDirect = true;
+        rawApiResponse = await res.json();
+        if (!res.ok) {
+          throw new Error(rawApiResponse?.error || rawApiResponse?.message || `HTTP ${res.status}`);
+        }
       } catch (err) {
-        console.warn('[MPC API] Direct API call error, trying local server proxy:', err);
-        try {
-          const proxyUrl = `http://localhost:3001/api/reports/daily-collection?${queryParams}`;
-          const pRes = await fetch(proxyUrl);
-          rawApiResponse = await pRes.json();
-        } catch (pErr) {
-          console.error('[MPC API] Proxy call also failed:', pErr);
-        }
+        console.error('[MPC API] Proxy request failed:', err.message);
+        if (showProgress) hideLoading();
+        showToast(`Could not load live records: ${err.message}`, 'error');
+        return;
       }
 
       // Extract rows safely handling all MPC API envelope variations

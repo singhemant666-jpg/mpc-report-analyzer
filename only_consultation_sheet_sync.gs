@@ -13,15 +13,21 @@
 //
 // ===================================================================================
 
+// Secrets are read from Project Settings -> Script Properties:
+//   MPC_EMAIL, MPC_PASSWORD, MPC_BEARER_TOKEN (auto-saved), WEBHOOK_SECRET
 const MPC_CONFIG = {
   loginUrl: 'https://api.mypainclinicglobal.com/api/login',
   reportsUrl: 'https://api.mypainclinicglobal.com/api/reports/daily-collection',
-  email: 'analytics@mypainclinicglobal.com',
-  pass: 'mpc@mpc12345',
-  // Active Bearer token (pre-authenticated 1-year token, auto-refreshed if expired)
-  bearerToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6NDIsInJvbGUiOjEsIm5hbWUiOiJhbmFseXRpY3NAbXlwYWluY2xpbmljZ2xvYmFsLmNvbSIsImlhdCI6MTc5NDkxNzE4NSwiZXhwIjoxODI2NDc0Nzg1fQ.Dos69PfYhWoRqxuefTgNky10zmS3zSn_d_-qpc_V46E',
   defaultSyncDaysBack: 1 // 1 = Yesterday & Today (captures yesterday's consultations for next-day calling)
 };
+
+function getScriptProp(key) {
+  try {
+    return PropertiesService.getScriptProperties().getProperty(key) || '';
+  } catch (e) {
+    return '';
+  }
+}
 
 // ── Custom Menu in Google Sheets ───────────────────────────────────────────────
 function onOpen() {
@@ -217,9 +223,9 @@ function syncOnlyConsultationPatients(startArg, endArg) {
 
     // Columns: A: Date, B: Pt Name, C: Consulting Doctor, D: Package Offered, E: Attempt 1, F: Attempt 2, G: Attempt 3, H: Remarks
     rowsToAdd.push([
-      formattedDate,
-      cleanName,
-      cleanDoc,
+      sanitizeSheetCell(formattedDate),
+      sanitizeSheetCell(cleanName),
+      sanitizeSheetCell(cleanDoc),
       '', // Package Offered (left for telecalling / consultation notes)
       '', // Attempt 1
       '', // Attempt 2
@@ -273,27 +279,20 @@ function promptSyncCustomDateRange() {
 
 // ── API Authentication ────────────────────────────────────────────────────────
 function getMpcAuthToken() {
-  // 1. Check cached script properties token
-  try {
-    const cached = PropertiesService.getScriptProperties().getProperty('MPC_BEARER_TOKEN');
-    if (cached) return cached;
-  } catch (e) {}
-
-  // 2. Check static default token
-  if (MPC_CONFIG.bearerToken && MPC_CONFIG.bearerToken.length > 20) {
-    return MPC_CONFIG.bearerToken;
-  }
-
-  // 3. Fallback: Authenticate via login URL
+  const cached = getScriptProp('MPC_BEARER_TOKEN');
+  if (cached && cached.length > 20) return cached;
   return refreshMpcLogin();
 }
 
 function refreshMpcLogin() {
   try {
-    const payload = {
-      email: MPC_CONFIG.email,
-      pass: MPC_CONFIG.pass
-    };
+    const email = getScriptProp('MPC_EMAIL');
+    const pass = getScriptProp('MPC_PASSWORD');
+    if (!email || !pass) {
+      Logger.log('Missing MPC_EMAIL or MPC_PASSWORD in Apps Script Properties.');
+      return null;
+    }
+    const payload = { email: email, pass: pass };
     const options = {
       method: 'post',
       contentType: 'application/json',
@@ -366,6 +365,20 @@ function cleanDoctorName(doc) {
 }
 
 // ── Helper: Format Proper Case Name ───────────────────────────────────────────
+function sanitizeSheetCell(val) {
+  const s = String(val || '');
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+function constantTimeEquals(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function formatProperName(name) {
   if (!name) return '';
   return name.toLowerCase()
@@ -434,12 +447,18 @@ function onEdit(e) {
   }
 }
 
-// ── Webhook Receiver: For Direct Push from Local Whitelisted Machine ───────────
+// ── Webhook Receiver: Requires WEBHOOK_SECRET configured in Script Properties ──
 function doPost(e) {
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
     const payload = JSON.parse(e.postData.contents);
-    const rows = payload.rows || [];
+    const expectedSecret = getScriptProp('WEBHOOK_SECRET');
+    if (!expectedSecret || typeof payload.secret !== 'string' || !constantTimeEquals(payload.secret, expectedSecret)) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, message: 'Unauthorized' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    const rows = Array.isArray(payload.rows) ? payload.rows : [];
 
     if (!rows.length) {
       return ContentService.createTextOutput(JSON.stringify({ success: false, message: 'No rows provided' }))
@@ -463,14 +482,14 @@ function doPost(e) {
       if (!normKey || existingNames.has(normKey)) continue;
 
       rowsToAdd.push([
-        r.date || '',
-        r.name || '',
-        r.doctor || '',
-        r.packageOffered || '',
-        r.attempt1 || '',
-        r.attempt2 || '',
-        r.attempt3 || '',
-        r.remarks || ''
+        sanitizeSheetCell(r.date),
+        sanitizeSheetCell(r.name),
+        sanitizeSheetCell(r.doctor),
+        sanitizeSheetCell(r.packageOffered),
+        sanitizeSheetCell(r.attempt1),
+        sanitizeSheetCell(r.attempt2),
+        sanitizeSheetCell(r.attempt3),
+        sanitizeSheetCell(r.remarks)
       ]);
       existingNames.add(normKey);
     }

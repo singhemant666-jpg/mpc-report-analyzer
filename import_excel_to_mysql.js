@@ -19,7 +19,15 @@ const dbConfig = {
 
 const tableName = process.env.DB_TABLE || 'daily_collections';
 
+function assertIdentifier(name, label) {
+  if (!/^[a-zA-Z0-9_]{1,64}$/.test(name)) {
+    throw new Error(`Invalid ${label}: only alphanumeric characters and underscores are allowed.`);
+  }
+}
+
 async function main() {
+  assertIdentifier(dbConfig.database, 'DB_NAME');
+  assertIdentifier(tableName, 'DB_TABLE');
   console.log(`Connecting to MySQL database "${dbConfig.database}" at ${dbConfig.host}:${dbConfig.port}...`);
   
   // Connect without DB first to ensure database exists
@@ -30,7 +38,7 @@ async function main() {
     password: dbConfig.password
   });
 
-  await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${dbConfig.database}\``);
+  await rootConn.query('CREATE DATABASE IF NOT EXISTS ??', [dbConfig.database]);
   console.log(`✅ Database "${dbConfig.database}" is ready.`);
   await rootConn.end();
 
@@ -38,7 +46,7 @@ async function main() {
 
   // Create table if not exists
   const createTableSQL = `
-    CREATE TABLE IF NOT EXISTS \`${tableName}\` (
+    CREATE TABLE IF NOT EXISTS ?? (
       \`id\` INT AUTO_INCREMENT PRIMARY KEY,
       \`payment_date\` VARCHAR(50),
       \`patient_name\` VARCHAR(255) NOT NULL,
@@ -65,7 +73,7 @@ async function main() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `;
 
-  await conn.query(createTableSQL);
+  await conn.query(createTableSQL, [tableName]);
   console.log(`✅ Table "${tableName}" is ready.`);
 
   // Find an Excel file to import
@@ -126,7 +134,7 @@ async function main() {
 
   let inserted = 0;
   const insertSQL = `
-    INSERT INTO \`${tableName}\` 
+    INSERT INTO ?? 
     (payment_date, patient_name, consulting_doctor, lead_source, agent_name, package_name,
      package_cost, total_package_cost, amount_paid, outstanding_amount, payment_mode, invoice_no,
      no_of_sessions, no_of_used_sessions, no_of_pending_sessions, userplan_id, cart_id, paylog_id)
@@ -172,14 +180,14 @@ async function main() {
     ]);
 
     if (batch.length >= 500) {
-      await conn.query(insertSQL, [batch]);
+      await conn.query(insertSQL, [tableName, batch]);
       inserted += batch.length;
       batch.length = 0;
     }
   }
 
   if (batch.length > 0) {
-    await conn.query(insertSQL, [batch]);
+    await conn.query(insertSQL, [tableName, batch]);
     inserted += batch.length;
   }
 

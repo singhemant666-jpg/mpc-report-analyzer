@@ -743,13 +743,23 @@ function buildMaps() {
 // ════════════════════════════════════════
 // FILTERS & TABLE
 // ════════════════════════════════════════
+function escapeHtml(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function populateFilters() {
   const docs = [...new Set(allRows.map(r=>r.doctor).filter(Boolean))].sort();
   const svcs = [...new Set(allRows.map(r=>r.service).filter(Boolean))].sort();
-  document.getElementById('fltDoctor').innerHTML = '<option value="">All Doctors</option>' + docs.map(d=>`<option>${d}</option>`).join('');
-  document.getElementById('fltService').innerHTML = '<option value="">All Services</option>' + svcs.map(s=>`<option>${s}</option>`).join('');
-  document.getElementById('crossFltDoctor').innerHTML = '<option value="">All Doctors</option>' + docs.map(d=>`<option>${d}</option>`).join('');
-  document.getElementById('crossFltService').innerHTML = '<option value="">All Services</option>' + svcs.map(s=>`<option>${s}</option>`).join('');
+  document.getElementById('fltDoctor').innerHTML = '<option value="">All Doctors</option>' + docs.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  document.getElementById('fltService').innerHTML = '<option value="">All Services</option>' + svcs.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  document.getElementById('crossFltDoctor').innerHTML = '<option value="">All Doctors</option>' + docs.map(d=>`<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  document.getElementById('crossFltService').innerHTML = '<option value="">All Services</option>' + svcs.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
 }
 
 function applyFilters() {
@@ -817,17 +827,17 @@ function renderMainTable() {
   tbody.innerHTML = slice.map(r => {
     const stars = r.rating ? '★'.repeat(Math.round(r.rating)) : '—';
     return `<tr>
-      <td style="color:var(--muted); font-size:12px; white-space:nowrap">${r.dateStr}<br><span style="font-size:10px">${r.time}</span></td>
-      <td><strong>${r.patient}</strong></td>
-      <td style="color:var(--muted); font-size:12px">${r.service}</td>
-      <td><span class="doctor-tag ${docColor(r.doctor)}">${r.doctor}</span></td>
-      <td style="text-align:center; font-weight:700; color:var(--accent)">${r.patientSessions}</td>
-      <td style="text-align:center; color:var(--muted)">${r.future}</td>
-      <td style="text-align:right; color:${r.pending>0?'var(--red)':'var(--muted)'}">₹${r.pending.toLocaleString('en-IN')}</td>
-      <td class="status-${r.status}">${r.status}</td>
+      <td style="color:var(--muted); font-size:12px; white-space:nowrap">${escapeHtml(r.dateStr)}<br><span style="font-size:10px">${escapeHtml(r.time)}</span></td>
+      <td><strong>${escapeHtml(r.patient)}</strong></td>
+      <td style="color:var(--muted); font-size:12px">${escapeHtml(r.service)}</td>
+      <td><span class="doctor-tag ${escapeHtml(docColor(r.doctor))}">${escapeHtml(r.doctor)}</span></td>
+      <td style="text-align:center; font-weight:700; color:var(--accent)">${Number(r.patientSessions) || 0}</td>
+      <td style="text-align:center; color:var(--muted)">${Number(r.future) || 0}</td>
+      <td style="text-align:right; color:${r.pending>0?'var(--red)':'var(--muted)'}">₹${Number(r.pending || 0).toLocaleString('en-IN')}</td>
+      <td class="status-${escapeHtml(r.status)}">${escapeHtml(r.status)}</td>
       <td>
-        <div class="prog-wrap"><div class="prog-bar" style="width:${r.progress}%"></div></div>
-        <span style="font-size:10px; color:var(--muted); margin-left:4px">${r.progress}%</span>
+        <div class="prog-wrap"><div class="prog-bar" style="width:${Math.min(100, Math.max(0, Number(r.progress) || 0))}%"></div></div>
+        <span style="font-size:10px; color:var(--muted); margin-left:4px">${Number(r.progress) || 0}%</span>
       </td>
       <td class="rating">${stars}</td>
     </tr>`;
@@ -1372,7 +1382,7 @@ function renderCrossTable(q='', filterDoc='', filterSvc='', filterSt='') {
   ].filter(Boolean);
 
   if (activeFilters.length) {
-    bar.innerHTML = `<span style="color:var(--accent); font-weight:600">${matched.length}</span> multi-doctor patients shown &nbsp;·&nbsp; Filter: <span style="color:var(--amber)">${activeFilters.join(' + ')}</span>`;
+    bar.innerHTML = `<span style="color:var(--accent); font-weight:600">${matched.length}</span> multi-doctor patients shown &nbsp;·&nbsp; Filter: <span style="color:var(--amber)">${escapeHtml(activeFilters.join(' + '))}</span>`;
   } else {
     bar.innerHTML = `Showing <span style="color:var(--accent); font-weight:600">${matched.length}</span> patients with 2+ doctors`;
   }
@@ -1383,13 +1393,13 @@ function renderCrossTable(q='', filterDoc='', filterSvc='', filterSt='') {
   }
 
   tbody.innerHTML = matched.map(item => {
-    const docTags = item.shownDoctors.map(doc => `<span class="doctor-tag ${docColor(doc)}">${doc}</span>`).join(' ');
-    const svcs    = item.shownServices.join(', ');
-    const stHtml  = item.shownStatuses.map(s => `<span class="status-${s}">${s}</span>`).join(' / ');
+    const docTags = item.shownDoctors.map(doc => `<span class="doctor-tag ${escapeHtml(docColor(doc))}">${escapeHtml(doc)}</span>`).join(' ');
+    const svcs    = escapeHtml(item.shownServices.join(', '));
+    const stHtml  = item.shownStatuses.map(s => `<span class="status-${escapeHtml(s)}">${escapeHtml(s)}</span>`).join(' / ');
     const multiLabel = `<span class="multi-pill" title="${item.shownDoctors.length} doctors for selected filter">🔀 ${item.shownDoctors.length} docs</span>`;
 
     return `<tr>
-      <td><strong>${item.pt}</strong> ${multiLabel}</td>
+      <td><strong>${escapeHtml(item.pt)}</strong> ${multiLabel}</td>
       <td>${docTags}</td>
       <td style="color:var(--muted);font-size:12px">${svcs}</td>
       <td style="text-align:center;font-weight:700;color:var(--accent)">${item.shownVisits} visits</td>
@@ -1720,17 +1730,17 @@ function buildAMSKCompare() {
         ? `<span style="color:#60a5fa;font-weight:700">${a.doc.split(' ').pop()}</span>`
         : progB > progA ? `<span style="color:#34d399;font-weight:700">${b.doc.split(' ').pop()}</span>` : '<span style="color:var(--muted)">Equal</span>';
       return `<tr>
-        <td><strong>${pt}</strong></td>
+        <td><strong>${escapeHtml(pt)}</strong></td>
         <td style="text-align:center;color:#60a5fa;font-weight:700">${rowsA.length}</td>
-        <td>${progBar(progA)}<span style="font-size:12px">${progA.toFixed(1)}%</span></td>
-        <td style="text-align:center;color:var(--amber)">${rA}★</td>
+        <td>${progBar(Math.min(100, Math.max(0, progA)))}<span style="font-size:12px">${progA.toFixed(1)}%</span></td>
+        <td style="text-align:center;color:var(--amber)">${escapeHtml(rA)}★</td>
         <td style="text-align:center;color:#34d399;font-weight:700">${rowsB.length}</td>
-        <td>${progBar(progB)}<span style="font-size:12px">${progB.toFixed(1)}%</span></td>
-        <td style="text-align:center;color:var(--amber)">${rB}★</td>
+        <td>${progBar(Math.min(100, Math.max(0, progB)))}<span style="font-size:12px">${progB.toFixed(1)}%</span></td>
+        <td style="text-align:center;color:var(--amber)">${escapeHtml(rB)}★</td>
         <td style="text-align:center">${betterDoc}</td>
       </tr>`;
     }).join('');
-    const nA = a.doc.split(' ').pop(), nB = b.doc.split(' ').pop();
+    const nA = escapeHtml(a.doc.split(' ').pop()), nB = escapeHtml(b.doc.split(' ').pop());
     document.getElementById('cmpSharedBody').innerHTML = `
       <table>
         <thead><tr>

@@ -1280,10 +1280,10 @@ function renderNoApptPanel() {
       <div class="no-appt-item" style="border-left: 3px solid #ef4444; background: rgba(239,68,68,0.06);">
         <div class="idx" style="background:#ef4444; color:#fff;">${i + 1}</div>
         <div class="info">
-          <div class="name" style="color:#fff; font-weight:700;">${r.name}</div>
+          <div class="name" style="color:#fff; font-weight:700;">${escapeHtml(r.name)}</div>
           <div class="meta">
-            ${r.doctor} · Pain: <strong style="color:#ef4444">${r.latestPain}%</strong> · 
-            <span style="background:rgba(239,68,68,0.2); color:#fca5a5; padding:2px 8px; border-radius:12px; font-weight:700; font-size:11px;">⚠️ ${r.pendingSessions} Sessions Left</span> · 
+            ${escapeHtml(r.doctor)} · Pain: <strong style="color:#ef4444">${Number(r.latestPain) || 0}%</strong> · 
+            <span style="background:rgba(239,68,68,0.2); color:#fca5a5; padding:2px 8px; border-radius:12px; font-weight:700; font-size:11px;">⚠️ ${Number(r.pendingSessions) || 0} Sessions Left</span> · 
             ${catBadge}
           </div>
         </div>
@@ -1299,7 +1299,7 @@ function renderNoApptPanel() {
         <button class="btn btn-outline" style="font-size:11px; padding:4px 10px;" onclick="toggleExpiredList()">👁️ Toggle Completed Patients List</button>
       </div>
       <div id="completedPlansList" style="display:none; margin-top:10px; font-size:12px; color:var(--muted); max-height:120px; overflow-y:auto; background:var(--surface2); padding:10px 14px; border-radius:10px;">
-        ${completedPlans.map(p => `<span style="display:inline-block; margin:2px 6px; padding:2px 8px; background:rgba(148,163,184,0.1); border-radius:6px; color:#cbd5e1;">${p.name} (0 left)</span>`).join('')}
+        ${completedPlans.map(p => `<span style="display:inline-block; margin:2px 6px; padding:2px 8px; background:rgba(148,163,184,0.1); border-radius:6px; color:#cbd5e1;">${escapeHtml(p.name)} (0 left)</span>`).join('')}
       </div>
     `;
   }
@@ -1323,10 +1323,20 @@ function getCatBadgeSmall(cat) {
 // ════════════════════════════════════════════════════════════════
 // FILTERS & TABLE
 // ════════════════════════════════════════════════════════════════
+function escapeHtml(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function populateFilters() {
   const docs = [...new Set(MASTER_LIST.map(m => m.doctor))].filter(d => d && d !== 'Not specified').sort();
   const sel = document.getElementById('fltDoctor');
-  sel.innerHTML = '<option value="">All Doctors</option>' + docs.map(d => `<option>${d}</option>`).join('');
+  sel.innerHTML = '<option value="">All Doctors</option>' + docs.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
 }
 
 function syncPackageCheckbox() {
@@ -1409,36 +1419,36 @@ function renderTable() {
     const painHtml = renderPainTrend(r);
     const starHtml = r.latestStar > 0 ? renderStars(r.latestStar) : '<span style="color:var(--muted)">—</span>';
     let apptHtml = '';
-    let serviceHtml = r.nextApptService || '<span style="color:var(--muted)">—</span>';
-    let doctorHtml = r.nextApptDoctor || '<span style="color:var(--muted)">—</span>';
+    let serviceHtml = r.nextApptService ? escapeHtml(r.nextApptService) : '<span style="color:var(--muted)">—</span>';
+    let doctorHtml = r.nextApptDoctor ? escapeHtml(r.nextApptDoctor) : '<span style="color:var(--muted)">—</span>';
 
     if (r.hasAppointment && r.nextApptDate) {
-      apptHtml = `<span class="appt-booked" style="color:#10b981; font-weight:700;">🟢 ${formatDate(r.nextApptDate)}</span>`;
+      apptHtml = `<span class="appt-booked" style="color:#10b981; font-weight:700;">🟢 ${escapeHtml(formatDate(r.nextApptDate))}</span>`;
       if (r.nextApptTime) {
-        apptHtml += `<div style="font-size:11px; color:var(--muted);">${r.nextApptTime}</div>`;
+        apptHtml += `<div style="font-size:11px; color:var(--muted);">${escapeHtml(r.nextApptTime)}</div>`;
       }
     } else if (r.hadTodayAppt) {
-      apptHtml = `<span style="display:inline-block; padding:3px 8px; border-radius:6px; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11px; font-weight:700;">⚠️ Visited Today (${formatDate(r.todayApptDate)})</span><div style="font-size:11px; color:#fca5a5; font-weight:600; margin-top:2px;">Next Date Not Yet Booked</div>`;
+      apptHtml = `<span style="display:inline-block; padding:3px 8px; border-radius:6px; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-size:11px; font-weight:700;">⚠️ Visited Today (${escapeHtml(formatDate(r.todayApptDate))})</span><div style="font-size:11px; color:#fca5a5; font-weight:600; margin-top:2px;">Next Date Not Yet Booked</div>`;
       if (serviceHtml === '<span style="color:var(--muted)">—</span>' && r.todayApptService) {
-        serviceHtml = `<span style="color:var(--text);">${r.todayApptService}</span><div style="font-size:10px; color:var(--muted);">(Today\'s Session)</div>`;
+        serviceHtml = `<span style="color:var(--text);">${escapeHtml(r.todayApptService)}</span><div style="font-size:10px; color:var(--muted);">(Today's Session)</div>`;
       }
       if (doctorHtml === '<span style="color:var(--muted)">—</span>' && r.todayApptDoctor) {
-        doctorHtml = `<span style="color:var(--text);">${r.todayApptDoctor}</span>`;
+        doctorHtml = `<span style="color:var(--text);">${escapeHtml(r.todayApptDoctor)}</span>`;
       }
     } else {
       apptHtml = '<span class="appt-none">🚨 NOT BOOKED</span>';
     }
     const statusHtml = r.packageStatus
-      ? `<span class="status-${r.packageStatus}">${r.packageStatus}</span>`
+      ? `<span class="status-${escapeHtml(r.packageStatus)}">${escapeHtml(r.packageStatus)}</span>`
       : '<span style="color:var(--muted)">—</span>';
-    const pendingHtml = r.pendingSessions > 0 ? r.pendingSessions : '<span style="color:var(--muted)">—</span>';
-    const outstandingHtml = r.outstanding > 0 ? '₹' + r.outstanding.toLocaleString('en-IN') : '<span style="color:var(--muted)">—</span>';
+    const pendingHtml = r.pendingSessions > 0 ? Number(r.pendingSessions) : '<span style="color:var(--muted)">—</span>';
+    const outstandingHtml = r.outstanding > 0 ? '₹' + Number(r.outstanding).toLocaleString('en-IN') : '<span style="color:var(--muted)">—</span>';
 
     html += `<tr class="expandable" onclick="toggleDetail(this, ${start + idx})">
       <td style="font-weight:700; color:var(--muted)">${rank}</td>
       <td>${catBadge}</td>
-      <td style="font-weight:600">${r.name}</td>
-      <td>${r.doctor}</td>
+      <td style="font-weight:600">${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.doctor)}</td>
       <td style="text-align:center">${painHtml}</td>
       <td style="text-align:center">${starHtml}</td>
       <td style="text-align:center; font-weight:600">${r.rfVisits || '<span style="color:var(--muted)">—</span>'}</td>
@@ -1539,11 +1549,11 @@ function toggleDetail(tr, idx) {
     detailHtml += '<table class="detail-table"><thead><tr><th>Date</th><th>Time</th><th>Service</th><th>Doctor</th><th>Pain %</th><th>Star Rating</th></tr></thead><tbody>';
     r.rfRows.forEach(row => {
       detailHtml += `<tr>
-        <td>${row.date ? formatDate(row.date) : '—'}</td>
-        <td>${row.time || '—'}</td>
-        <td>${row.service || '—'}</td>
-        <td>${row.doctor || '—'}</td>
-        <td style="font-weight:700; color:${row.pain >= 30 ? 'var(--red)' : row.pain >= 20 ? 'var(--amber)' : 'var(--green)'}">${row.pain}%</td>
+        <td>${row.date ? escapeHtml(formatDate(row.date)) : '—'}</td>
+        <td>${escapeHtml(row.time) || '—'}</td>
+        <td>${escapeHtml(row.service) || '—'}</td>
+        <td>${escapeHtml(row.doctor) || '—'}</td>
+        <td style="font-weight:700; color:${row.pain >= 30 ? 'var(--red)' : row.pain >= 20 ? 'var(--amber)' : 'var(--green)'}">${Number(row.pain) || 0}%</td>
         <td>${row.star > 0 ? renderStars(row.star) : '—'}</td>
       </tr>`;
     });
@@ -1556,13 +1566,13 @@ function toggleDetail(tr, idx) {
     detailHtml += '<table class="detail-table"><thead><tr><th>Date</th><th>Service</th><th>Doctor</th><th>Completed</th><th>Future Left</th><th>Status</th><th>Progress</th></tr></thead><tbody>';
     r.apptRows.forEach(row => {
       detailHtml += `<tr>
-        <td>${row.date ? formatDate(row.date) : '—'}</td>
-        <td>${row.service || '—'}</td>
-        <td>${row.doctor || '—'}</td>
-        <td>${row.completedSessions}</td>
-        <td>${row.futureSessions}</td>
-        <td>${row.packageStatus || '—'}</td>
-        <td>${row.progress}%</td>
+        <td>${row.date ? escapeHtml(formatDate(row.date)) : '—'}</td>
+        <td>${escapeHtml(row.service) || '—'}</td>
+        <td>${escapeHtml(row.doctor) || '—'}</td>
+        <td>${Number(row.completedSessions) || 0}</td>
+        <td>${Number(row.futureSessions) || 0}</td>
+        <td>${escapeHtml(row.packageStatus) || '—'}</td>
+        <td>${Number(row.progress) || 0}%</td>
       </tr>`;
     });
     detailHtml += '</tbody></table>';
@@ -1574,10 +1584,10 @@ function toggleDetail(tr, idx) {
     detailHtml += '<table class="detail-table"><thead><tr><th>Package</th><th>Package Cost</th><th>Amount Paid</th><th>Outstanding</th><th>Total Sessions</th><th>Used</th><th>Pending</th></tr></thead><tbody>';
     r.collectionRows.forEach(row => {
       detailHtml += `<tr>
-        <td>${row.packageName || '—'}</td>
-        <td>₹${row.packageCost.toLocaleString('en-IN')}</td>
-        <td>₹${row.amountPaid.toLocaleString('en-IN')}</td>
-        <td style="color:${row.outstanding > 0 ? 'var(--red)' : 'var(--green)'}">₹${row.outstanding.toLocaleString('en-IN')}</td>
+        <td>${escapeHtml(row.packageName) || '—'}</td>
+        <td>₹${Number(row.packageCost || 0).toLocaleString('en-IN')}</td>
+        <td>₹${Number(row.amountPaid || 0).toLocaleString('en-IN')}</td>
+        <td style="color:${row.outstanding > 0 ? 'var(--red)' : 'var(--green)'}">₹${Number(row.outstanding || 0).toLocaleString('en-IN')}</td>
         <td>${row.totalSessions}</td>
         <td>${row.usedSessions}</td>
         <td style="font-weight:700; color:${row.pendingSessions > 0 ? 'var(--green)' : 'var(--red)'}">${row.pendingSessions}</td>
